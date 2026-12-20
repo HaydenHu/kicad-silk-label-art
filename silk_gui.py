@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20g-capsymbol-zoom"
+VERSION = "v2026-12-20h-shortfields"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -56,6 +56,9 @@ ANGLE_CHOICES = [
 # Compact control width so widgets shrink with the narrow window instead of
 # being pushed aside by their natural minimum sizes.
 CTRL_W = 150
+# Narrower fixed width for numeric/text entry fields; Choice dropdowns keep
+# CTRL_W so the cap names (now with direction glyphs) remain fully visible.
+SPIN_W = 100
 
 
 def _choice_index(choices, value):
@@ -300,40 +303,40 @@ class SilkLabelFrame(wx.Frame):
 
         self.sp_depth = self._spin_float(style_box, 0.2, 2.0, 0.05, self.style.depth_ratio)
         grid.Add(wx.StaticText(style_box, label="端帽深度比"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_depth, 0, wx.EXPAND)
+        grid.Add(self.sp_depth, 0)
 
         self.sp_cap_length = self._spin_float(
             style_box, 0.0, 3.0, 0.05, self.style.cap_length)
         grid.Add(wx.StaticText(style_box, label="端帽长度mm"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_cap_length, 0, wx.EXPAND)
+        grid.Add(self.sp_cap_length, 0)
 
-        self.sp_segments = wx.SpinCtrl(style_box, min=6, max=48, initial=self.style.segments, size=(CTRL_W, -1))
+        self.sp_segments = wx.SpinCtrl(style_box, min=6, max=48, initial=self.style.segments, size=(SPIN_W, -1))
         grid.Add(wx.StaticText(style_box, label="半圆分段数"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_segments, 0, wx.EXPAND)
+        grid.Add(self.sp_segments, 0)
 
         self.sp_height = self._spin_float(style_box, 0.5, 3.0, 0.05, self.style.text_height)
         grid.Add(wx.StaticText(style_box, label="文字高度 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_height, 0, wx.EXPAND)
+        grid.Add(self.sp_height, 0)
 
         self.sp_stroke = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.stroke_width)
         grid.Add(wx.StaticText(style_box, label="文字线宽 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_stroke, 0, wx.EXPAND)
+        grid.Add(self.sp_stroke, 0)
 
         self.sp_margin_x = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_x)
         grid.Add(wx.StaticText(style_box, label="水平内边距 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_margin_x, 0, wx.EXPAND)
+        grid.Add(self.sp_margin_x, 0)
 
         self.sp_margin_y = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_y)
         grid.Add(wx.StaticText(style_box, label="垂直内边距 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_margin_y, 0, wx.EXPAND)
+        grid.Add(self.sp_margin_y, 0)
 
         self.sp_border = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.border_width)
         grid.Add(wx.StaticText(style_box, label="轮廓线宽mm"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_border, 0, wx.EXPAND)
+        grid.Add(self.sp_border, 0)
 
-        self.txt_sample = wx.TextCtrl(style_box, value=self.style.sample_text, size=(CTRL_W, -1))
+        self.txt_sample = wx.TextCtrl(style_box, value=self.style.sample_text, size=(SPIN_W, -1))
         grid.Add(wx.StaticText(style_box, label="示例文字"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.txt_sample, 0, wx.EXPAND)
+        grid.Add(self.txt_sample, 0)
 
         s.Add(grid, 0, wx.EXPAND | wx.ALL, 8)
         left_col.Add(s, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
@@ -363,11 +366,11 @@ class SilkLabelFrame(wx.Frame):
 
         self.sp_offset = self._spin_float(place_box, 0.1, 5.0, 0.05, self.style.offset)
         pg.Add(wx.StaticText(place_box, label="距焊盘边缘 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.sp_offset, 0, wx.EXPAND)
+        pg.Add(self.sp_offset, 0)
 
         self.sp_gap = self._spin_float(place_box, 0.0, 3.0, 0.05, self.style.label_gap)
         pg.Add(wx.StaticText(place_box, label="标签最小间距 (mm)"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.sp_gap, 0, wx.EXPAND)
+        pg.Add(self.sp_gap, 0)
 
         self.cb_layer = wx.Choice(place_box, choices=[label for _, label in LAYER_CHOICES], size=(CTRL_W, -1))
         self.cb_layer.SetSelection(_choice_index(LAYER_CHOICES, self.style.layer_mode))
@@ -449,7 +452,7 @@ class SilkLabelFrame(wx.Frame):
     @staticmethod
     def _spin_float(parent, lo, hi, inc, val):
         return wx.SpinCtrlDouble(parent, min=lo, max=hi, inc=inc,
-                                 initial=float(val), size=(CTRL_W, -1))
+                                 initial=float(val), size=(SPIN_W, -1))
 
     def _populate_caps(self, preserve: bool = True):
         """Repopulate cap choices for the active mode, keeping selections.
