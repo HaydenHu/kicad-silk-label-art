@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20k-narrower"
+VERSION = "v2026-12-20k2-buttonfix"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -307,7 +307,12 @@ class SilkLabelFrame(wx.Frame):
         status_box = wx.StaticBox(page, label="当前 PCB 选择状态")
         status_sizer = wx.StaticBoxSizer(status_box, wx.VERTICAL)
         row = wx.BoxSizer(wx.HORIZONTAL)
-        self.status_text = wx.StaticText(status_box, label="正在读取选择…")
+        self.status_text = wx.StaticText(status_box, label="正在读取选择…",
+                                         style=wx.ST_ELLIPSIZE_END)
+        # StaticText defaults its min width to the full label width, so a long
+        # selection summary would stretch the row and push the refresh button
+        # off-screen.  A 1px min width lets it ellipsize inside the free space.
+        self.status_text.SetMinSize((1, -1))
         row.Add(self.status_text, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
         btn_refresh = wx.Button(status_box, label="刷新选择")
         btn_refresh.Bind(wx.EVT_BUTTON, self._on_refresh)
