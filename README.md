@@ -1,0 +1,44 @@
+# Silkscreen Label Art
+
+A KiCad 11 action plugin that decorates **native, fully editable** silkscreen text labels and auto-generates net-name labels from selected pads — all through the KiCad 11 IPC API (`kipy`), with no legacy SWIG `pcbnew` dependency.
+
+## Features
+
+- **Editable text**: labels stay native KiCad text boxes / text items — double-click to edit, no baked graphics.
+- **End caps**: triangle, pointed, semicircle, hex point, notch, chamfer and flat caps on both ends; cap length is adjustable.
+- **Reverse video (knockout)**: KiCad's native knockout text fills the box with silk and punches the glyphs out. The decorative frame is a single polygon with a hollow middle, so the text stays legible.
+- **Batch from pads**: select multiple pads (or whole footprints) and generate a label per net along the component row, with automatic overlap avoidance.
+- **Per-pad layer detection**: the silkscreen side is decided strictly by each pad's own copper layer (`padstack.layers`) — front pads go to `F.SilkS`, back pads to `B.SilkS` (mirrored), and through-hole pads get a label on both sides. This is never inferred from the parent footprint.
+- **Flexible placement**: auto/top/bottom/left/right direction, optional 90° rotation and 180° mirroring, configurable offset, gap and sizes.
+- **Undo-friendly**: generated items are grouped and committed in one transaction.
+
+## Installation
+
+Copy this folder into your KiCad 11 3rdparty plugins directory:
+
+```
+<user documents>/KiCad/11.0/3rdparty/plugins/com_workbuddy_silk_label_art/
+```
+
+Then restart KiCad 11. The plugin adds a toolbar button in the PCB editor.
+
+Dependencies are installed automatically by KiCad into the plugin's Python environment; see `requirements.txt`. Note that `kipy` is bundled with KiCad 11 and must **not** be replaced by the broken PyPI `kicad-python` 0.9.3 wheel.
+
+## Usage
+
+1. Open a board in the PCB editor.
+2. Either select existing text boxes / text items to decorate, or select one or more pads / footprints to generate net labels.
+3. Click the **Silkscreen Label Art** toolbar button.
+4. Adjust the style parameters in the dialog (two columns: label style and multi-pad parameters), then apply.
+
+The dialog logs a version marker on its first line so you can confirm the loaded code version.
+
+## Tests
+
+Pure-geometry and mock-based tests need no live KiCad connection:
+
+```bash
+python -m unittest tests.test_cap_geometry tests.test_footprint_expansion -q
+```
+
+The regression tests in `test_footprint_expansion.py` build **real `kipy` Pad objects** to verify per-pad copper-layer detection — a plain mock once masked a bug where every pad was misdetected as front-side.

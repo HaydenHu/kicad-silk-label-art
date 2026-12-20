@@ -1,0 +1,28 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "com.workbuddy.silk-label-art",
+  "name": "Silkscreen Label Art",
+  "description": "Decorate editable KiCad knockout text boxes with triangle, semicircle and banner end caps on silkscreen; auto-generate net-name labels from selected pads via IPC API.",
+  "runtime": {
+    "type": "python",
+    "min_version": "3.9"
+  },
+  "actions": [
+    {
+      "identifier": "silk_label_art",
+      "name": "Silkscreen Label Art",
+      "description": "Add triangular/semicircular end caps to editable silkscreen labels, or generate net labels from selected pads",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "silk_label_action.py",
+      "icons-light": [
+        "icons/icon_light_24.png",
+        "icons/icon_light_48.png"
+      ],
+      "icons-dark": [
+        "icons/icon_dark_24.png",
+        "icons/icon_dark_48.png"
+      ]
+    }
+  ]
+}
