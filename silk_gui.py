@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20k2-buttonfix"
+VERSION = "v2026-12-20k3-buttonsfill"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -458,16 +458,17 @@ class SilkLabelFrame(wx.Frame):
 
         # --- Shared actions / log at the bottom ---
         actions = wx.BoxSizer(wx.HORIZONTAL)
-        btn_decorate = wx.Button(panel, label="美化文本框", size=(110, 32))
-        btn_generate = wx.Button(panel, label="焊盘/封装生成标签", size=(154, 32))
-        btn_clear = wx.Button(panel, label="清除装饰", size=(90, 32))
+        btn_decorate = wx.Button(panel, label="美化文本框", size=(-1, 32))
+        btn_generate = wx.Button(panel, label="焊盘/封装生成标签", size=(-1, 32))
+        btn_clear = wx.Button(panel, label="清除装饰", size=(-1, 32))
         btn_decorate.Bind(wx.EVT_BUTTON, self._on_decorate)
         btn_generate.Bind(wx.EVT_BUTTON, self._on_generate)
         btn_clear.Bind(wx.EVT_BUTTON, self._on_clear)
-        actions.Add(btn_decorate, 0, wx.RIGHT, 6)
-        actions.Add(btn_generate, 0, wx.RIGHT, 6)
-        actions.Add(btn_clear, 0)
-        outer.Add(actions, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        # Equal thirds so the three actions fill the full dialog width.
+        actions.Add(btn_decorate, 1, wx.EXPAND | wx.RIGHT, 4)
+        actions.Add(btn_generate, 1, wx.EXPAND | wx.RIGHT, 4)
+        actions.Add(btn_clear, 1, wx.EXPAND)
+        outer.Add(actions, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         self.log = wx.TextCtrl(panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL,
                                size=(-1, 56))
