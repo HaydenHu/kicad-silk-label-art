@@ -33,6 +33,31 @@ KNOCKOUT_CAPS = dict(COMMON_CAPS)
 OUTLINE_CAPS = dict(COMMON_CAPS)
 ALL_CAPS = dict(COMMON_CAPS)
 
+# Direction glyphs appended to cap names in the GUI dropdown only.  These are
+# visual hints that echo the actual cap geometry; they never affect rendering.
+#   flat (平头): a bracket opening inward  -> left "[", right "]"
+#   notch (燕尾): an inward V whose tip points into the label
+#                 -> left ">" (tip right), right "<" (tip left)
+CAP_GLYPH = {
+    "flat": ("[", "]"),
+    "notch": (">", "<"),
+}
+
+
+def cap_display_names(caps: dict, side: str) -> list[str]:
+    """Return dropdown labels for ``caps`` with the direction glyph for ``side``.
+
+    The returned list keeps the same key order as ``caps`` so callers can map a
+    selection index straight back to ``list(caps.keys())[index]``.  ``side`` is
+    ``"left"`` or ``"right"``; any other value is treated as right.
+    """
+    idx = 0 if side == "left" else 1
+    out: list[str] = []
+    for key, label in caps.items():
+        glyph = CAP_GLYPH.get(key)
+        out.append(f"{label} {glyph[idx]}" if glyph else label)
+    return out
+
 # Inward-cut caps carve into the box instead of extending outward.  In knockout
 # mode the editable text box must be inset on that side or its silk fill would
 # cover the cut-out.

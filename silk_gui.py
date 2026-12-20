@@ -11,8 +11,8 @@ import wx
 from cap_geometry import (
     DIR_AUTO, DIR_BOTTOM, DIR_LEFT, DIR_RIGHT, DIR_TOP,
     KNOCKOUT_CAPS, LAYER_AUTO, LAYER_BACK, LAYER_BOTH, LAYER_FRONT, OUTLINE_CAPS,
-    LabelBox, LabelStyle, cap_reach_mm, knockout_frame, knockout_text_rect,
-    outline_perimeter,
+    LabelBox, LabelStyle, cap_display_names, cap_reach_mm, knockout_frame,
+    knockout_text_rect, outline_perimeter,
 )
 from silk_ipc import LabelController
 
@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20f-layerfix"
+VERSION = "v2026-12-20g-capsymbol-zoom"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -70,13 +70,38 @@ class PreviewCanvas(wx.Panel):
 
     MAX_ROWS = 6
 
+    ZOOM_MIN = 0.5
+    ZOOM_MAX = 10.0
+    ZOOM_STEP = 1.15
+
     def __init__(self, parent):
         super().__init__(parent, size=(-1, 180))
         self.style = LabelStyle()
         self.texts: list[str] = []
         self.source = "示例文字"
+        self.zoom = 1.0
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.Bind(wx.EVT_PAINT, self._on_paint)
+        self.Bind(wx.EVT_MOUSEWHEEL, self._on_mousewheel)
+        self.Bind(wx.EVT_LEFT_DCLICK, self._on_reset_zoom)
+
+    def _on_mousewheel(self, event):
+        """Zoom the preview with the wheel; stop it from scrolling the page."""
+        rotation = event.GetWheelRotation()
+        if rotation == 0:
+            return
+        factor = self.ZOOM_STEP if rotation > 0 else 1.0 / self.ZOOM_STEP
+        # Honour multiple wheel notches in one event.
+        lines = event.GetWheelDelta() or 120
+        steps = max(1, int(abs(rotation) / lines))
+        factor = factor ** steps
+        self.zoom = min(self.ZOOM_MAX, max(self.ZOOM_MIN, self.zoom * factor))
+        self.Refresh()
+        # Do NOT Skip(): keep the wheel event from scrolling the parent page.
+
+    def _on_reset_zoom(self, event):
+        self.zoom = 1.0
+        self.Refresh()
 
     def set_data(self, style: LabelStyle, texts=None, source: str = "示例文字"):
         self.style = style
@@ -163,17 +188,25 @@ class PreviewCanvas(wx.Panel):
 
         n = len(items)
         top, bottom = 26, 14
-        row_h = max(24.0, (h - top - bottom) / n)
+        # Base layout fills the canvas; zoom scales both the row spacing and
+        # the per-label drawing scale so enlarged labels never overlap.
+        row_h = max(24.0, (h - top - bottom) / n) * self.zoom
         max_bh = max(i[2] for i in items)
         max_total_w = max(i[3] for i in items)
         scale = min((w - 60) / max(1.0, max_total_w),
-                    (row_h - 6) / max(1.0, max_bh + 2), 14.0)
-        scale = max(1.8, scale)
+                    (max(24.0, (h - top - bottom) / n) - 6) / max(1.0, max_bh + 2),
+                    14.0)
+        scale = max(1.8, scale) * self.zoom
         font_px = min(max(7, int(style.text_height * scale)),
                       max(8, int(row_h * 0.85)))
         cx = w / 2.0
+        # Keep the current wheel-zoom row group vertically centred when it
+        # fits, otherwise let it overflow from the top (user can zoom back).
+        total_h = row_h * n
+        avail_h = h - top - bottom
+        start_y = top + (max(0.0, (avail_h - total_h) / 2.0) if total_h <= avail_h else 0.0)
         for idx, (text, bw, bh, _) in enumerate(items):
-            cy = top + row_h * (idx + 0.5)
+            cy = start_y + row_h * (idx + 0.5)
             self._draw_label(dc, text, bw, bh, cx, cy, scale, style,
                              ink, board_bg, font_px)
 
@@ -183,9 +216,16 @@ class PreviewCanvas(wx.Panel):
         names = ", ".join(t[:16] for t in texts[:3])
         if len(texts) > 3:
             names += " …"
-        info = f"预览来源：{source} · {names}   标签尺寸 ≈ {items[0][1]:.2f} × {items[0][2]:.2f} mm"
+        zoom_txt = f" · 缩放 {int(self.zoom * 100)}%" if abs(self.zoom - 1.0) > 1e-6 else ""
+        info = (f"预览来源：{source} · {names}   标签尺寸 ≈ {items[0][1]:.2f} × "
+                f"{items[0][2]:.2f} mm{zoom_txt}")
         iw, _ = dc.GetTextExtent(info)
         dc.DrawText(info, max(4, int((w - iw) / 2)), 7)
+        # Hint at the bottom-right when not already showing the overflow line.
+        if not overflow:
+            hint = "滚轮缩放 · 双击复位"
+            hw, _ = dc.GetTextExtent(hint)
+            dc.DrawText(hint, max(4, w - hw - 6), h - 13)
         if overflow:
             more = f"… 其余 {overflow} 个标签未绘制"
             mw, _ = dc.GetTextExtent(more)
@@ -412,26 +452,31 @@ class SilkLabelFrame(wx.Frame):
                                  initial=float(val), size=(CTRL_W, -1))
 
     def _populate_caps(self, preserve: bool = True):
-        """Repopulate cap choices for the active mode, keeping cap names when possible."""
+        """Repopulate cap choices for the active mode, keeping selections.
+
+        Left and right dropdowns show direction glyphs (flat "[ ]", notch "> <")
+        appended to the cap name.  They are pure display hints; the selection
+        index still maps back to the shared key order.
+        """
+        caps = KNOCKOUT_CAPS if self.style.mode == "knockout" else OUTLINE_CAPS
+        keys = list(caps.keys())
+        sides = ((self.cb_left, "left", "cap_left"),
+                 (self.cb_right, "right", "cap_right"))
         prev = {}
         if preserve:
-            for cb, key in ((self.cb_left, "cap_left"), (self.cb_right, "cap_right")):
+            for cb, side, key in sides:
                 label = cb.GetStringSelection()
-                for caps in (KNOCKOUT_CAPS, OUTLINE_CAPS):
-                    if label in caps.values():
-                        prev[key] = next(k for k, v in caps.items() if v == label)
-                        break
-        caps = KNOCKOUT_CAPS if self.style.mode == "knockout" else OUTLINE_CAPS
-        names = list(caps.values())
-        for cb in (self.cb_left, self.cb_right):
+                names = cap_display_names(caps, side)
+                if label in names:
+                    prev[key] = keys[names.index(label)]
+        for cb, side, key in sides:
             cb.Clear()
-            cb.Append(names)
-        for cb, key, default in ((self.cb_left, "cap_left", self.style.cap_left),
-                                 (self.cb_right, "cap_right", self.style.cap_right)):
-            wanted = prev.get(key, default)
+            cb.Append(cap_display_names(caps, side))
+        for cb, side, key in sides:
+            wanted = prev.get(key, getattr(self.style, key))
             if wanted not in caps:
                 wanted = "triangle" if "triangle" in caps else "flat"
-            cb.SetSelection(list(caps.keys()).index(wanted))
+            cb.SetSelection(keys.index(wanted))
 
     def _load_style_from_settings(self):
         for key, value in self.settings.items():

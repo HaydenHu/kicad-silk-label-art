@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cap_geometry import (
     DIR_BOTTOM, DIR_TOP, KNOCKOUT_CAPS, OUTLINE_CAPS, LAYER_FRONT, LAYER_BACK,
-    LAYER_AUTO, LAYER_BOTH, INWARD_CAPS,
-    LabelBox, LabelStyle, PadInfo, cap_anchors, cap_reach_mm,
+    LAYER_AUTO, LAYER_BOTH, INWARD_CAPS, CAP_GLYPH,
+    LabelBox, LabelStyle, PadInfo, cap_anchors, cap_display_names, cap_reach_mm,
     knockout_cap_polygons, knockout_frame, knockout_text_rect, outline_perimeter,
     plan_pad_labels, rotate_pt,
 )
@@ -20,6 +20,40 @@ from cap_geometry import (
 
 def _extents(text):
     return (max(0.8, len(text) * 0.75), 1.45)
+
+
+class TestCapDisplayNames(unittest.TestCase):
+    """Direction glyphs appended to dropdown labels (display only)."""
+
+    def test_flat_bracket_left_right(self):
+        left = cap_display_names(KNOCKOUT_CAPS, "left")
+        right = cap_display_names(KNOCKOUT_CAPS, "right")
+        keys = list(KNOCKOUT_CAPS.keys())
+        flat_i = keys.index("flat")
+        self.assertTrue(left[flat_i].endswith("["))
+        self.assertTrue(right[flat_i].endswith("]"))
+
+    def test_notch_arrow_left_right(self):
+        left = cap_display_names(KNOCKOUT_CAPS, "left")
+        right = cap_display_names(KNOCKOUT_CAPS, "right")
+        keys = list(KNOCKOUT_CAPS.keys())
+        notch_i = keys.index("notch")
+        self.assertTrue(left[notch_i].endswith(">"))
+        self.assertTrue(right[notch_i].endswith("<"))
+
+    def test_glyphs_only_on_flat_and_notch(self):
+        left = cap_display_names(KNOCKOUT_CAPS, "left")
+        right = cap_display_names(KNOCKOUT_CAPS, "right")
+        for i, key in enumerate(KNOCKOUT_CAPS):
+            if key in CAP_GLYPH:
+                self.assertNotEqual(left[i], right[i])
+            else:
+                self.assertEqual(left[i], right[i])
+                self.assertEqual(left[i], KNOCKOUT_CAPS[key])
+
+    def test_display_names_preserve_key_order(self):
+        self.assertEqual(len(cap_display_names(OUTLINE_CAPS, "left")), len(OUTLINE_CAPS))
+        self.assertEqual(len(cap_display_names(OUTLINE_CAPS, "right")), len(OUTLINE_CAPS))
 
 
 class TestCaps(unittest.TestCase):
