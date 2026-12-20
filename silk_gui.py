@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20i-equalwidth"
+VERSION = "v2026-12-20j-pan-expand"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -80,10 +80,22 @@ class PreviewCanvas(wx.Panel):
         self.texts: list[str] = []
         self.source = "示例文字"
         self.zoom = 1.0
+        # Pan offset in pixels, applied on top of the auto-centred layout.
+        self.pan_x = 0.0
+        self.pan_y = 0.0
+        self._dragging = False
+        self._drag_start = (0, 0)
+        self._drag_pan = (0.0, 0.0)
+        # Frame installs a callback to grow/shrink this canvas over the params.
+        self.on_toggle_expand = None
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.Bind(wx.EVT_PAINT, self._on_paint)
         self.Bind(wx.EVT_MOUSEWHEEL, self._on_mousewheel)
-        self.Bind(wx.EVT_LEFT_DCLICK, self._on_reset_zoom)
+        self.Bind(wx.EVT_LEFT_DOWN, self._on_left_down)
+        self.Bind(wx.EVT_MOTION, self._on_motion)
+        self.Bind(wx.EVT_LEFT_UP, self._on_left_up)
+        self.Bind(wx.EVT_MIDDLE_DOWN, self._on_reset_view)
+        self.Bind(wx.EVT_LEFT_DCLICK, self._on_double_click)
 
     def _on_mousewheel(self, event):
         """Zoom the preview with the wheel; stop it from scrolling the page."""
@@ -99,8 +111,36 @@ class PreviewCanvas(wx.Panel):
         self.Refresh()
         # Do NOT Skip(): keep the wheel event from scrolling the parent page.
 
-    def _on_reset_zoom(self, event):
+    def _on_left_down(self, event):
+        """Begin a drag-pan; do not Skip so the page never scrolls."""
+        self._dragging = True
+        self._drag_start = (event.GetX(), event.GetY())
+        self._drag_pan = (self.pan_x, self.pan_y)
+        if not self.HasCapture():
+            self.CaptureMouse()
+
+    def _on_motion(self, event):
+        if self._dragging and event.Dragging() and event.LeftIsDown():
+            self.pan_x = self._drag_pan[0] + (event.GetX() - self._drag_start[0])
+            self.pan_y = self._drag_pan[1] + (event.GetY() - self._drag_start[1])
+            self.Refresh()
+
+    def _on_left_up(self, event):
+        if self._dragging:
+            self._dragging = False
+            if self.HasCapture():
+                self.ReleaseMouse()
+
+    def _on_double_click(self, event):
+        """Double-click toggles the expanded preview over the parameter area."""
+        if callable(self.on_toggle_expand):
+            self.on_toggle_expand()
+
+    def _on_reset_view(self, event):
+        """Middle-click restores zoom and pan."""
         self.zoom = 1.0
+        self.pan_x = 0.0
+        self.pan_y = 0.0
         self.Refresh()
 
     def set_data(self, style: LabelStyle, texts=None, source: str = "示例文字"):
@@ -140,7 +180,9 @@ class PreviewCanvas(wx.Panel):
             tx0, ty0, tx1, ty1 = knockout_text_rect(label, style)
             dc.SetPen(wx.Pen(ink, 1))
             dc.SetBrush(wx.Brush(ink))
-            dc.DrawRectangle(int(tx0), int(ty0), int(tx1 - tx0), int(ty1 - ty0))
+            r0 = to_px((tx0, ty0))
+            r1 = to_px((tx1, ty1))
+            dc.DrawRectangle(r0[0], r0[1], r1[0] - r0[0], r1[1] - r0[1])
             # Glyphs are the knock-out: draw them in the board background.
             dc.SetTextForeground(board_bg)
         else:
@@ -199,14 +241,15 @@ class PreviewCanvas(wx.Panel):
         scale = max(1.8, scale) * self.zoom
         font_px = min(max(7, int(style.text_height * scale)),
                       max(8, int(row_h * 0.85)))
-        cx = w / 2.0
+        # Pan offset from drag moves the whole label group; zoom stays centred.
+        cx = w / 2.0 + self.pan_x
         # Keep the current wheel-zoom row group vertically centred when it
         # fits, otherwise let it overflow from the top (user can zoom back).
         total_h = row_h * n
         avail_h = h - top - bottom
         start_y = top + (max(0.0, (avail_h - total_h) / 2.0) if total_h <= avail_h else 0.0)
         for idx, (text, bw, bh, _) in enumerate(items):
-            cy = start_y + row_h * (idx + 0.5)
+            cy = start_y + row_h * (idx + 0.5) + self.pan_y
             self._draw_label(dc, text, bw, bh, cx, cy, scale, style,
                              ink, board_bg, font_px)
 
@@ -223,7 +266,7 @@ class PreviewCanvas(wx.Panel):
         dc.DrawText(info, max(4, int((w - iw) / 2)), 7)
         # Hint at the bottom-right when not already showing the overflow line.
         if not overflow:
-            hint = "滚轮缩放 · 双击复位"
+            hint = "拖拽移动 · 滚轮缩放 · 双击放大 · 中键复位"
             hw, _ = dc.GetTextExtent(hint)
             dc.DrawText(hint, max(4, w - hw - 6), h - 13)
         if overflow:
@@ -274,7 +317,10 @@ class SilkLabelFrame(wx.Frame):
 
         # --- Live preview ---
         self.preview = PreviewCanvas(page)
-        root.Add(self.preview, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 6)
+        self.preview_item = root.Add(
+            self.preview, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 6)
+        self.preview.on_toggle_expand = self._toggle_preview_expand
+        self.preview_expanded = False
 
         # --- Style options ---
         style_box = wx.StaticBox(page, label="标签样式（端帽与文字）")
@@ -425,7 +471,9 @@ class SilkLabelFrame(wx.Frame):
 
         columns.Add(left_col, 1, wx.EXPAND | wx.ALL, 6)
         columns.Add(right_col, 1, wx.EXPAND | wx.ALL, 6)
-        page_sizer.Add(columns, 1, wx.EXPAND)
+        self.columns_item = page_sizer.Add(columns, 1, wx.EXPAND)
+        self.page_sizer = page_sizer
+        self.page = page
         page.SetSizer(page_sizer)
         self.SetSizer(outer)
         self.Layout()
@@ -434,6 +482,28 @@ class SilkLabelFrame(wx.Frame):
         self.Bind(wx.EVT_ACTIVATE, self._on_activate)
         self._sync_style_from_controls()
         self._on_refresh(None)
+
+    def _toggle_preview_expand(self):
+        """Double-click: grow preview over the parameter area, or restore it.
+
+        Expanded mode hides the two parameter columns and lets the preview take
+        all remaining vertical space.  The page is a ScrolledWindow, so the
+        preview can become much taller than its normal 180 px.  A second
+        double-click brings the columns back.
+        """
+        expanded = not self.preview_expanded
+        self.preview_expanded = expanded
+        # Show/hide the parameter area; give the preview the freed space.
+        self.columns_item.Show(not expanded)
+        item = self.page_sizer.GetItem(self.preview)
+        item.SetProportion(1 if expanded else 0)
+        item.SetFlag((wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM) if expanded
+                     else (wx.EXPAND | wx.LEFT | wx.RIGHT))
+        item.SetBorder(6)
+        self.page_sizer.Layout()
+        self.page.Layout()
+        self.preview.Refresh()
+        self.page.Scroll(0, 0)
 
     @staticmethod
     def _find_icon() -> str:
