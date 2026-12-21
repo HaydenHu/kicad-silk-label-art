@@ -13,6 +13,56 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 TITLE = "丝印标签美化助手 · Silk Label Art"
+
+
+def _ensure_kipy_path() -> None:
+    """Make KiCad's bundled ``kipy`` importable even if the plugin venv does
+    not inherit system site-packages.
+
+    KiCad 11 ships ``kipy`` inside its own Python environment.  The plugin
+    venv is normally created with ``--system-site-packages`` so kipy is
+    inherited, but a PCM reinstall or a hand-built venv can drop that flag —
+    then ``from kipy import KiCad`` fails with ``No module named 'kipy'``.
+
+    ``sys.base_prefix`` always points at the base interpreter (KiCad's own
+    Python), so we locate kipy from there and prepend the containing directory
+    to ``sys.path``.  This is a no-op when kipy already imports.
+    """
+    try:
+        import kipy  # noqa: F401
+        return
+    except ImportError:
+        pass
+
+    base = getattr(sys, "base_prefix", None) or sys.prefix
+    ver = "python%d.%d" % (sys.version_info.major, sys.version_info.minor)
+    # Windows KiCad 11: base_prefix = <KiCad>\bin and kipy lives in <KiCad>\bin\kipy.
+    # Linux/macOS: site-packages under base_prefix/lib/pythonX.Y/.
+    candidates = [
+        base,
+        os.path.join(base, "Lib", "site-packages"),
+        os.path.join(base, "lib", ver, "site-packages"),
+        os.path.join(base, "lib", ver, "dist-packages"),
+        os.path.join(base, "lib", "site-packages"),
+    ]
+    parent = os.path.dirname(base)
+    if parent and parent != base:
+        candidates += [
+            os.path.join(parent, "bin"),
+            os.path.join(parent, "bin", "Lib", "site-packages"),
+        ]
+    for d in candidates:
+        if d and d not in sys.path and os.path.isdir(os.path.join(d, "kipy")):
+            sys.path.insert(0, d)
+            return
+
+
+def _kipy_available() -> bool:
+    try:
+        import kipy  # noqa: F401
+        return True
+    except ImportError:
+        return False
 # Dependency order matters: cap_geometry has no deps, silk_ipc imports from it,
 # silk_gui imports from both.  Reloading in this order rebinds each module's
 # imported symbols to the freshly loaded definitions.
@@ -79,6 +129,21 @@ def _show_error(message: str) -> None:
 
 
 def main() -> int:
+    # KiCad's kipy must be on sys.path before the hot-reload imports silk_ipc,
+    # whose module top level does `from kipy import KiCad`.
+    _ensure_kipy_path()
+    if not _kipy_available():
+        _show_error(
+            "找不到 KiCad 内置的 kipy 模块。\n\n"
+            "本插件依赖 KiCad 11 自带的 kipy（请勿用 PyPI 的 kicad-python 替代）。\n"
+            "请确认：\n"
+            "  1. 正在运行 KiCad 11；\n"
+            "  2. KiCad 安装目录下的 bin\\kipy 文件夹存在；\n"
+            "  3. 完全退出 KiCad 后重新启动。\n\n"
+            f"当前 Python：{sys.executable}\n"
+            f"KiCad 目录：{getattr(sys, 'base_prefix', sys.prefix)}"
+        )
+        return 1
     _reload_plugin_modules()
     missing = _missing_dependencies()
     if missing:

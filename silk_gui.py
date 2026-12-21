@@ -20,7 +20,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-20k3-buttonsfill"
+VERSION = "v2026-12-20l-kipypath"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
