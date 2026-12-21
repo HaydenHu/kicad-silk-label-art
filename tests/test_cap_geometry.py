@@ -234,6 +234,47 @@ class TestCaps(unittest.TestCase):
         self.assertAlmostEqual(min(p[1] for p in hole), self.box.y0 + band, places=6)
         self.assertAlmostEqual(max(p[1] for p in hole), self.box.y1 - band, places=6)
 
+    def test_knockout_frame_chamfer_has_no_stray_corner_line(self):
+        """Chamfer cuts the box corner off; the outline must not append the
+        raw box corner, or a stray thin triangle shows up at the top-left."""
+        style = LabelStyle(mode="knockout", cap_left="chamfer", cap_right="pointed")
+        outline, _ = knockout_frame(self.box, style)
+        # No vertex may sit outside the box's vertical band.
+        for p in outline:
+            self.assertGreaterEqual(p[1], self.box.y0 - 1e-9)
+            self.assertLessEqual(p[1], self.box.y1 + 1e-9)
+        # The cut-off top-left corner must NOT appear in the outline.
+        self.assertNotIn((self.box.x0, self.box.y0), outline)
+        # The chamfer's real start (inset on the top edge) must be present.
+        depth = cap_reach_mm("chamfer", self.box.height,
+                             style.depth_ratio, style.cap_length)
+        self.assertTrue(any(abs(p[0] - (self.box.x0 + depth)) < 1e-6
+                            and abs(p[1] - self.box.y0) < 1e-6 for p in outline))
+        # Every consecutive pair must be a real edge (no degenerate slivers).
+        for a, b in zip(outline, outline[1:]):
+            self.assertGreater(math.hypot(a[0] - b[0], a[1] - b[1]), 1e-9)
+
+    def test_knockout_frame_all_cap_pairs_no_stray_corner(self):
+        """For every cap pairing, no box corner appears unless the cap itself
+        actually includes it (flat/triangle do; chamfer does not)."""
+        from cap_geometry import _cap_outer_points
+        for lc in KNOCKOUT_CAPS:
+            for rc in KNOCKOUT_CAPS:
+                style = LabelStyle(mode="knockout", cap_left=lc, cap_right=rc)
+                frame = knockout_frame(self.box, style)
+                if frame is None:
+                    continue
+                outline, _ = frame
+                left = _cap_outer_points(self.box.x0, self.box.y0, self.box.y1,
+                                         lc, "left", style)
+                right = _cap_outer_points(self.box.x1, self.box.y0, self.box.y1,
+                                          rc, "right", style)
+                for corner in ((self.box.x0, self.box.y0), (self.box.x0, self.box.y1),
+                               (self.box.x1, self.box.y0), (self.box.x1, self.box.y1)):
+                    if corner in outline:
+                        self.assertTrue(corner in left or corner in right,
+                                        f"stray corner {corner} in {lc}/{rc}")
+
     def test_knockout_frame_skipped_when_not_needed(self):
         style = LabelStyle(mode="knockout", cap_left="flat", cap_right="flat")
         self.assertIsNone(knockout_frame(self.box, style))

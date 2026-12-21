@@ -421,12 +421,16 @@ def knockout_frame(box: LabelBox, style: LabelStyle) -> tuple[list[Pt], list[Pt]
     right = _cap_outer_points(box.x1, box.y0, box.y1,
                               style.cap_right, "right", style)
 
-    # Clockwise on screen.  No outward offset: the border segment lives at
-    # the painted box edge, level with the top/bottom of both caps.
+    # Clockwise on screen: left cap top->bottom, bottom edge, right cap
+    # bottom->top, then straight back along the top edge to the left cap's
+    # start.  Do NOT insert the raw box corners here: caps such as chamfer
+    # cut the corners off, so a box corner lies OUTSIDE the cap and produces
+    # a stray thin triangle (a visible line) at the top-left/bottom-left.
+    # The cap endpoints already sit on the box edges, so joining left->right
+    # directly gives a clean sealed outline for every cap type.
     outline = list(left)
-    outline.append((box.x1, box.y1))
     outline.extend(reversed(right))
-    outline.append((box.x0, box.y0))
+    outline.append(left[0])
     outline = _clean_closed(outline)
 
     # Inner hole: leave the middle empty while keeping a solid border band
