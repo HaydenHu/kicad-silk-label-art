@@ -31,7 +31,7 @@ Dependencies are installed automatically by KiCad into the plugin's Python envir
 3. Click the **Silkscreen Label Art** toolbar button.
 4. Adjust the style parameters in the dialog (two columns: label style and multi-pad parameters), then apply.
 
-The dialog is kept above the KiCad PCB editor window while that editor is active (a gentle, focus-stealing-free z-order bump every 0.4 s — no window ownership, so the dialog can never be hidden by KiCad) and automatically refreshes its status bar and preview whenever the selection changes there, so selecting a footprint or pads updates the preview without clicking Refresh. Other applications can still cover the dialog. The window title shows the plugin version (e.g. `v1.0.5`), and the dialog logs a version marker on its first line so you can confirm the loaded code version. The preview header's source description ("Text boxes", "Footprint pad nets", "Pad nets", "Selected text", "Sample") follows the selected UI language as well.
+While any KiCad window is the foreground application, the dialog is temporarily made topmost (WS_EX_TOPMOST) so the PCB editor can never cover it; the flag is dropped as soon as another application is foreground, so normal applications behave as usual. The status bar and preview also auto-refresh whenever the selection changes (polled every 0.4 s). The window title shows the plugin version (e.g. `v1.0.5`), and the dialog logs a version marker on its first line so you can confirm the loaded code version. The preview header's source description ("Text boxes", "Footprint pad nets", "Pad nets", "Selected text", "Sample") follows the selected UI language as well.
 
 ### Language / Settings
 

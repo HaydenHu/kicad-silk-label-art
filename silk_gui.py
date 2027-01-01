@@ -376,6 +376,8 @@ SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_NOACTIVATE = 0x0010
 SWP_NOOWNERZORDER = 0x0200
+HWND_TOPMOST = -1
+HWND_NOTOPMOST = -2
 
 
 def _same_process_hwnd(hwnd) -> bool:
@@ -403,10 +405,12 @@ class SilkLabelFrame(wx.Frame):
         self.settings = dict(settings or {})
         self.lang_pref = self.settings.get("language", i18n.LANG_AUTO)
         self.lang = i18n.resolve_language(self.lang_pref)
-        # The KiCad window to float above is adopted dynamically while polling
-        # (see _keep_above_editor); nothing is captured or owned up front.
+        # Floating: while any KiCad window is foreground the dialog is made
+        # WS_EX_TOPMOST (see _keep_above_editor); nothing is owned up front.
         self._owner_hwnd = 0
         self._float_logged = False
+        self._float_err_logged = False
+        self._topmost = False
         # Not globally topmost: the dialog is owned by the KiCad PCB editor
         # window (see _attach_owner), so it floats above the editor — where the
         # user keeps clicking pads/footprints — but normal applications can
@@ -653,48 +657,44 @@ class SilkLabelFrame(wx.Frame):
         self._attach_owner()
 
     def _attach_owner(self) -> None:
-        """Nothing to attach: floating adopts the KiCad foreground window on
-        the fly (see _keep_above_editor).  Kept as a no-op for compatibility."""
+        """No ownership link.  Floating is enforced by toggling WS_EX_TOPMOST
+        while KiCad is the foreground application (see _keep_above_editor)."""
         self._float_fallback = False
 
     def _keep_above_editor(self) -> None:
-        """Float above KiCad while a KiCad window is foreground.
+        """Never let the PCB editor cover the dialog.
 
-        Every poll: if the foreground window belongs to the KiCad process and
-        is not this dialog, adopt it and bump the dialog to the top of the
-        normal z-band with SWP_NOACTIVATE — the dialog floats above whatever
-        KiCad window the user is working in, without stealing focus, and other
-        applications are left completely alone.  There is deliberately no
-        Win32 ownership link, so nothing can hide or destroy this dialog as a
-        side effect.
+        Every poll: if the foreground window belongs to the KiCad process
+        (editor, canvas, our own dialog …), make the dialog WS_EX_TOPMOST —
+        it is then physically impossible for any KiCad window to cover it.
+        When another application is foreground, drop the topmost flag again so
+        normal applications can cover the dialog as usual.  Toggling happens
+        only on state changes, never steals focus (SWP_NOACTIVATE).
         """
-        import ctypes
         try:
             hwnd = self.GetHandle()
             if not hwnd or not self.IsShown() or self.IsIconized():
                 return
             u32 = _win32_api()
             fg = u32.GetForegroundWindow()
-            if not fg or fg == hwnd:
-                return  # dialog itself is foreground: nothing to do
-            if not _same_process_hwnd(fg):
-                return  # another application is foreground: leave z-order alone
-            # Native message boxes / common dialogs must stay on top of us.
-            cls = ctypes.create_unicode_buffer(256)
-            u32.GetClassNameW(fg, cls, 256)
-            if cls.value == "#32770":
-                return
-            if self._owner_hwnd != fg:
-                self._owner_hwnd = fg  # adopt the KiCad window in use
-                if not self._float_logged:
-                    self._float_logged = True
-                    self.log.AppendText(
-                        f"[SilkLabelArt] float: tracking KiCad window 0x{fg:X}\n")
-            u32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
-                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-                             | SWP_NOOWNERZORDER)
-        except Exception:
-            pass
+            want_top = bool(fg) and _same_process_hwnd(fg)
+            if want_top == self._topmost:
+                return  # already in the wanted state
+            flags = (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
+            u32.SetWindowPos(hwnd, HWND_TOPMOST if want_top else HWND_NOTOPMOST,
+                             0, 0, 0, 0, flags)
+            self._topmost = want_top
+            if want_top and not self._float_logged:
+                self._float_logged = True
+                self.log.AppendText(
+                    "[SilkLabelArt] float: KiCad active - dialog kept on top\n")
+        except Exception as exc:
+            if not self._float_err_logged:
+                self._float_err_logged = True
+                try:
+                    self.log.AppendText(f"[SilkLabelArt] float error: {exc!r}\n")
+                except Exception:
+                    pass
 
     @staticmethod
     def _selection_signature(sel) -> tuple:
