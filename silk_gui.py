@@ -336,15 +336,57 @@ class SettingsDialog(wx.Dialog):
         return i18n.LANG_CHOICES[self.cb_lang.GetSelection()][0]
 
 
-def _same_process_hwnd(hwnd: int) -> bool:
-    """True when ``hwnd`` belongs to the process running this plugin."""
+def _win32_api():
+    """user32 with 64-bit-safe prototypes for the calls this plugin makes.
+
+    Plain ``ctypes.windll.user32.X`` returns/accepts 32-bit ints, which
+    truncates 64-bit HWNDs above 0x7FFFFFFF.  A truncated handle used as a
+    window *owner* attaches the dialog to a bogus window — when that window
+    changes state the dialog can be hidden or destroyed (seen as "the plugin
+    window disappears when I select a footprint").  Correct prototypes fix it.
+    """
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.windll.user32
+    if getattr(u32, "_silk_proto_done", False):
+        return u32
+    vp = ctypes.c_void_p
+    u32.GetForegroundWindow.restype = vp
+    u32.GetForegroundWindow.argtypes = []
+    u32.IsWindow.argtypes = [vp]
+    u32.IsWindowVisible.argtypes = [vp]
+    u32.GetWindowThreadProcessId.argtypes = [vp, ctypes.POINTER(wintypes.DWORD)]
+    u32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    if ctypes.sizeof(vp) == 8 and hasattr(u32, "GetWindowLongPtrW"):
+        u32.GetWindowLongPtrW.argtypes = [vp, ctypes.c_int]
+        u32.GetWindowLongPtrW.restype = vp
+        u32.SetWindowLongPtrW.argtypes = [vp, ctypes.c_int, vp]
+        u32.SetWindowLongPtrW.restype = vp
+    u32.SetWindowPos.argtypes = [vp, vp, ctypes.c_int, ctypes.c_int,
+                                 ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    u32.SetWindowPos.restype = wintypes.BOOL
+    u32._silk_proto_done = True
+    return u32
+
+
+GWL_HWNDPARENT = -8
+SWP_NOMOVE = 0x0002
+SWP_NOSIZE = 0x0001
+SWP_NOACTIVATE = 0x0010
+SWP_NOOWNERZORDER = 0x0200
+
+
+def _same_process_hwnd(hwnd) -> bool:
+    """True when ``hwnd`` is a window of the process running this plugin."""
     try:
+        if not hwnd:
+            return False
         import ctypes
         from ctypes import wintypes
-        u32 = ctypes.windll.user32
+        u32 = _win32_api()
         pid = wintypes.DWORD(0)
         u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        return bool(hwnd) and pid.value == ctypes.windll.kernel32.GetCurrentProcessId()
+        return pid.value == ctypes.windll.kernel32.GetCurrentProcessId()
     except Exception:
         return False
 
@@ -359,11 +401,16 @@ def _capture_owner_hwnd() -> int:
     are free to cover it, unlike a global wx.STAY_ON_TOP.
     """
     try:
-        import ctypes
-        hwnd = ctypes.windll.user32.GetForegroundWindow()
-        return hwnd if _same_process_hwnd(hwnd) else 0
+        u32 = _win32_api()
+        hwnd = u32.GetForegroundWindow()
+        # The owner must be a real, visible, top-level window of this process.
+        if hwnd and u32.IsWindow(hwnd) and u32.IsWindowVisible(hwnd) \
+                and _same_process_hwnd(hwnd) \
+                and u32.GetWindowLongPtrW(hwnd, GWL_HWNDPARENT) is None:
+            return hwnd
     except Exception:
-        return 0
+        pass
+    return 0
 
 
 class SilkLabelFrame(wx.Frame):
@@ -616,20 +663,47 @@ class SilkLabelFrame(wx.Frame):
         self._poll_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_poll)
         self._poll_timer.Start(POLL_INTERVAL_MS)
+        self._float_fallback = False
         self._attach_owner()
 
     def _attach_owner(self) -> None:
         """Win32-own the dialog by the KiCad editor: floats above it only."""
         try:
-            if not self._owner_hwnd or not _same_process_hwnd(self._owner_hwnd):
+            if not self._owner_hwnd:
                 return  # standalone run / smoke test: plain floating window
-            import ctypes
-            u32 = ctypes.windll.user32
+            u32 = _win32_api()
             hwnd = self.GetHandle()
             if not hwnd or hwnd == self._owner_hwnd:
                 return
-            set_owner = getattr(u32, "SetWindowLongPtrW", u32.SetWindowLongW)
-            set_owner(hwnd, -8, self._owner_hwnd)  # GWL_HWNDPARENT
+            if hasattr(u32, "SetWindowLongPtrW"):
+                u32.SetWindowLongPtrW(hwnd, GWL_HWNDPARENT, self._owner_hwnd)
+                attached = u32.GetWindowLongPtrW(hwnd, GWL_HWNDPARENT) == self._owner_hwnd
+            else:  # 32-bit Python: plain long API
+                u32.SetWindowLongW(hwnd, GWL_HWNDPARENT, int(self._owner_hwnd))
+                attached = u32.GetWindowLongW(hwnd, GWL_HWNDPARENT) == int(self._owner_hwnd)
+            if not attached:
+                # Ownership refused (e.g. cross-thread): keep the dialog above
+                # the editor with a gentle z-order bump instead — never steal
+                # focus, and other applications can still cover the dialog.
+                self._float_fallback = True
+        except Exception:
+            self._float_fallback = False
+
+    def _keep_above_editor(self) -> None:
+        """Fallback float: bump the dialog to the top of the normal z-band."""
+        try:
+            if not (self._float_fallback and self._owner_hwnd and self.IsShown()
+                    and not self.IsIconic()):
+                return
+            u32 = _win32_api()
+            fg = u32.GetForegroundWindow()
+            hwnd = self.GetHandle()
+            if fg and fg != hwnd and _same_process_hwnd(fg):
+                # The KiCad editor is foreground: float above it without
+                # stealing focus.  Other applications are left alone.
+                u32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                                 | SWP_NOOWNERZORDER)
         except Exception:
             pass
 
@@ -654,6 +728,8 @@ class SilkLabelFrame(wx.Frame):
             return
         self._poll_busy = True
         try:
+            self._keep_above_editor()
+            self._check_owner_alive()
             sel = self.controller.get_selection()
             sig = self._selection_signature(sel)
             if sig != self._last_sel_sig:
@@ -662,6 +738,31 @@ class SilkLabelFrame(wx.Frame):
             pass  # KiCad busy/closed: keep polling silently
         finally:
             self._poll_busy = False
+
+    def _check_owner_alive(self) -> None:
+        """Safety net: a broken owner window must never strand the dialog."""
+        try:
+            if not self._owner_hwnd:
+                return
+            u32 = _win32_api()
+            if u32.IsWindow(self._owner_hwnd) and u32.IsWindowVisible(self._owner_hwnd):
+                return
+            # Owner vanished: detach ownership and make sure the dialog is
+            # visible again, floating free.
+            hwnd = self.GetHandle()
+            if hwnd:
+                if hasattr(u32, "SetWindowLongPtrW"):
+                    u32.SetWindowLongPtrW(hwnd, GWL_HWNDPARENT, None)
+                else:
+                    u32.SetWindowLongW(hwnd, GWL_HWNDPARENT, 0)
+            self._owner_hwnd = 0
+            self._float_fallback = False
+            if not self.IsShown():
+                self.Show()
+            self.Iconize(False)
+            self.Raise()
+        except Exception:
+            pass
 
     def _on_settings(self, event):
         dlg = SettingsDialog(self, self.lang_pref, self.lang)
