@@ -55,6 +55,10 @@ ANGLE_CHOICES = [
 # Uniform fixed width for ALL controls (dropdowns, spin fields, text) so the
 # two columns stay compact and every field lines up the same length.
 CTRL_W = 80
+# How often (ms) the dialog polls the KiCad selection to auto-refresh the
+# preview.  Each poll is one small IPC round trip; 400 ms feels live without
+# noticeably loading KiCad.
+POLL_INTERVAL_MS = 400
 
 
 class CompactStaticBox(wx.StaticBox):
@@ -570,6 +574,46 @@ class SilkLabelFrame(wx.Frame):
         self._sync_style_from_controls()
         self._on_refresh(None)
 
+        # Auto-refresh: this kipy build has no IPC event subscription, so poll
+        # the selection cheaply and refresh the preview when it changes.  That
+        # keeps the preview live while the (stay-on-top) dialog sits above the
+        # PCB editor and the user selects a footprint there.
+        self._last_sel_sig = None
+        self._poll_busy = False
+        self._poll_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self._on_poll)
+        self._poll_timer.Start(POLL_INTERVAL_MS)
+
+    @staticmethod
+    def _selection_signature(sel) -> tuple:
+        """Cheap fingerprint of a selection: counts plus ids and pad nets."""
+        def ids(items):
+            out = []
+            for i, it in enumerate(items):
+                oid = getattr(it, "id", None)
+                out.append(str(oid) if oid is not None else str(i))
+            return tuple(out)
+        nets = tuple(str(getattr(getattr(p, "net", None), "name", ""))
+                     for p in sel.pads)
+        return (len(sel.textboxes), len(sel.pads), len(sel.shapes),
+                len(sel.footprints), ids(sel.textboxes), nets,
+                ids(sel.pads), ids(sel.footprints))
+
+    def _on_poll(self, event):
+        """Refresh the preview automatically when the KiCad selection changes."""
+        if self._poll_busy:
+            return
+        self._poll_busy = True
+        try:
+            sel = self.controller.get_selection()
+            sig = self._selection_signature(sel)
+            if sig != self._last_sel_sig:
+                self._on_refresh(None, sel=sel)
+        except Exception:
+            pass  # KiCad busy/closed: keep polling silently
+        finally:
+            self._poll_busy = False
+
     def _on_settings(self, event):
         dlg = SettingsDialog(self, self.lang_pref, self.lang)
         if dlg.ShowModal() == wx.ID_OK:
@@ -807,11 +851,12 @@ class SilkLabelFrame(wx.Frame):
         if free > 1 and st.GetSize().width > free:
             st.SetSize((free, st.GetSize().height))
 
-    def _on_refresh(self, event):
+    def _on_refresh(self, event, sel=None):
         sample = self.t("sample_source")
         label = self.t("status_counts", tb=0, pad=0, fp=0, shape=0)
         try:
-            sel = self.controller.get_selection()
+            sel = sel if sel is not None else self.controller.get_selection()
+            self._last_sel_sig = self._selection_signature(sel)
             label = self.t("status_counts", tb=len(sel.textboxes), pad=len(sel.pads),
                            fp=len(sel.footprints), shape=len(sel.shapes))
             self._set_status(label)
@@ -893,5 +938,6 @@ class SilkLabelFrame(wx.Frame):
         self._guard(_run)
 
     def _on_close(self, event):
+        self._poll_timer.Stop()
         self._save_settings()
         event.Skip()
