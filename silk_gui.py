@@ -389,6 +389,7 @@ class SilkLabelFrame(wx.Frame):
         self.btn_settings.Bind(wx.EVT_BUTTON, self._on_settings)
         row.Add(self.btn_settings, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 4)
         status_sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
+        self.status_row = row
         root.Add(status_sizer, 0, wx.EXPAND | wx.ALL, 6)
 
         # --- Live preview ---
@@ -790,6 +791,22 @@ class SilkLabelFrame(wx.Frame):
         return source in (i18n.tr("sample_source", i18n.LANG_ZH),
                           i18n.tr("sample_source", i18n.LANG_EN))
 
+    def _set_status(self, text: str):
+        """Update the status line, keeping the ellipsized text clear of the icons.
+
+        Inside the KiCad process the event loop may lay out at a different time
+        than in a standalone run, and wxMSW can leave an ellipsized StaticText
+        sized to its full label after SetLabel(), drawing it under the
+        refresh/settings icon buttons.  Re-running the row sizer and pinning
+        the width back to the free space makes the overlap impossible.
+        """
+        st = self.status_text
+        st.SetLabel(text)
+        self.status_row.Layout()
+        free = self.btn_refresh.GetRect().x - st.GetRect().x - 8
+        if free > 1 and st.GetSize().width > free:
+            st.SetSize((free, st.GetSize().height))
+
     def _on_refresh(self, event):
         sample = self.t("sample_source")
         label = self.t("status_counts", tb=0, pad=0, fp=0, shape=0)
@@ -797,9 +814,9 @@ class SilkLabelFrame(wx.Frame):
             sel = self.controller.get_selection()
             label = self.t("status_counts", tb=len(sel.textboxes), pad=len(sel.pads),
                            fp=len(sel.footprints), shape=len(sel.shapes))
-            self.status_text.SetLabel(label)
+            self._set_status(label)
         except Exception as exc:
-            self.status_text.SetLabel(self.t("status_read_fail") + str(exc))
+            self._set_status(self.t("status_read_fail") + str(exc))
             self.preview.set_data(self.style, [self.style.sample_text or "GPIO_12"], sample)
             return
         try:
@@ -810,7 +827,7 @@ class SilkLabelFrame(wx.Frame):
             source = sample
         elif texts:
             names = ", ".join(texts[:4]) + (" …" if len(texts) > 4 else "")
-            self.status_text.SetLabel(label + self.t("status_nets", names=names))
+            self._set_status(label + self.t("status_nets", names=names))
         self.preview.set_data(self.style, texts, source)
 
     def _on_activate(self, event):
