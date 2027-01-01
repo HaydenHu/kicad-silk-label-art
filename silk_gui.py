@@ -372,6 +372,8 @@ def _win32_api():
 
 
 GWL_HWNDPARENT = -8
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_NOACTIVATE = 0x0010
@@ -668,8 +670,12 @@ class SilkLabelFrame(wx.Frame):
         (editor, canvas, our own dialog …), make the dialog WS_EX_TOPMOST —
         it is then physically impossible for any KiCad window to cover it.
         When another application is foreground, drop the topmost flag again so
-        normal applications can cover the dialog as usual.  Toggling happens
-        only on state changes, never steals focus (SWP_NOACTIVATE).
+        normal applications can cover the dialog as usual.
+
+        The *actual* WS_EX_TOPMOST style is queried each poll instead of
+        trusting a cached flag: window switches (e.g. to/from the 3D viewer),
+        minimize/restore or system interactions can silently clear the bit,
+        and the poll then re-applies it within one interval.
         """
         try:
             hwnd = self.GetHandle()
@@ -678,7 +684,10 @@ class SilkLabelFrame(wx.Frame):
             u32 = _win32_api()
             fg = u32.GetForegroundWindow()
             want_top = bool(fg) and _same_process_hwnd(fg)
-            if want_top == self._topmost:
+            ex = u32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) or 0
+            is_top = bool(ex & WS_EX_TOPMOST)
+            self._topmost = is_top
+            if want_top == is_top:
                 return  # already in the wanted state
             flags = (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
             u32.SetWindowPos(hwnd, HWND_TOPMOST if want_top else HWND_NOTOPMOST,
@@ -991,6 +1000,7 @@ class SilkLabelFrame(wx.Frame):
     def _on_activate(self, event):
         """Refresh the preview when the user switches back from the PCB editor."""
         if event.GetActive():
+            self._keep_above_editor()  # re-sync floating immediately
             self._on_refresh(None)
         event.Skip()
 
