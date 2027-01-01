@@ -21,7 +21,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-21d-enlayoutfix"
+VERSION = "v2026-12-21e-ontop"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -339,7 +339,11 @@ class SilkLabelFrame(wx.Frame):
         self.settings = dict(settings or {})
         self.lang_pref = self.settings.get("language", i18n.LANG_AUTO)
         self.lang = i18n.resolve_language(self.lang_pref)
-        super().__init__(None, title=i18n.tr("app_title", self.lang), size=(760, 860))
+        # Stay on top of the PCB editor so the user can keep clicking pads or
+        # footprints behind the dialog to change the selection, then press
+        # refresh/generate without hunting for the dialog again.
+        super().__init__(None, title=i18n.tr("app_title", self.lang), size=(760, 860),
+                         style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP)
         self.controller = controller
         self.style = LabelStyle()
         self._load_style_from_settings()
