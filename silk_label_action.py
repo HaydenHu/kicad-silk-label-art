@@ -12,7 +12,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-TITLE = "丝印标签美化助手 · Silk Label Art"
+import i18n
+
+TITLE = i18n.tr("app_title", i18n.resolve_language(i18n.LANG_AUTO))
 
 
 def _ensure_kipy_path() -> None:
@@ -66,7 +68,7 @@ def _kipy_available() -> bool:
 # Dependency order matters: cap_geometry has no deps, silk_ipc imports from it,
 # silk_gui imports from both.  Reloading in this order rebinds each module's
 # imported symbols to the freshly loaded definitions.
-PLUGIN_MODULES = ("cap_geometry", "silk_ipc", "kipy_bootstrap", "silk_gui")
+PLUGIN_MODULES = ("i18n", "cap_geometry", "silk_ipc", "kipy_bootstrap", "silk_gui")
 
 
 def _reload_plugin_modules() -> None:

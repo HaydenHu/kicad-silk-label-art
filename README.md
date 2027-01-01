@@ -33,12 +33,18 @@ Dependencies are installed automatically by KiCad into the plugin's Python envir
 
 The dialog logs a version marker on its first line so you can confirm the loaded code version.
 
+### Language / Settings
+
+Click **Settings** next to **Refresh** in the status bar to choose the interface language:
+**Follow system** (default), **简体中文**, or **English**. The choice is saved in
+`settings.json` and applies immediately without restarting KiCad.
+
 ## Tests
 
 Pure-geometry and mock-based tests need no live KiCad connection:
 
 ```bash
-python -m unittest tests.test_cap_geometry tests.test_footprint_expansion -q
+python -m unittest tests.test_cap_geometry tests.test_footprint_expansion tests.test_i18n -q
 ```
 
 The regression tests in `test_footprint_expansion.py` build **real `kipy` Pad objects** to verify per-pad copper-layer detection — a plain mock once masked a bug where every pad was misdetected as front-side.

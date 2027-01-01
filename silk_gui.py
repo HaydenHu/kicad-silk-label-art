@@ -8,6 +8,7 @@ import traceback
 
 import wx
 
+import i18n
 from cap_geometry import (
     DIR_AUTO, DIR_BOTTOM, DIR_LEFT, DIR_RIGHT, DIR_TOP,
     KNOCKOUT_CAPS, LAYER_AUTO, LAYER_BACK, LAYER_BOTH, LAYER_FRONT, OUTLINE_CAPS,
@@ -20,37 +21,37 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-21a-chamferfix"
+VERSION = "v2026-12-21b-i18n"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
 MODE_CHOICES = [
-    ("knockout", "反显填充"),
-    ("outline", "线框轮廓"),
+    ("knockout", "mode_knockout"),
+    ("outline", "mode_outline"),
 ]
 DIR_CHOICES = [
-    (DIR_AUTO, "自动（外侧）"),
-    (DIR_TOP, "上方"),
-    (DIR_BOTTOM, "下方"),
-    (DIR_LEFT, "左侧"),
-    (DIR_RIGHT, "右侧"),
+    (DIR_AUTO, "dir_auto"),
+    (DIR_TOP, "dir_top"),
+    (DIR_BOTTOM, "dir_bottom"),
+    (DIR_LEFT, "dir_left"),
+    (DIR_RIGHT, "dir_right"),
 ]
 LAYER_CHOICES = [
-    (LAYER_AUTO, "自动"),
-    (LAYER_FRONT, "F.SilkS 正面"),
-    (LAYER_BACK, "B.SilkS 背面"),
-    (LAYER_BOTH, "两面都放"),
+    (LAYER_AUTO, "layer_auto"),
+    (LAYER_FRONT, "layer_front"),
+    (LAYER_BACK, "layer_back"),
+    (LAYER_BOTH, "layer_both"),
 ]
 EMPTY_CHOICES = [
-    ("skip", "跳过"),
-    ("pad_number", "焊盘编号"),
-    ("NC", "填 NC"),
+    ("skip", "empty_skip"),
+    ("pad_number", "empty_pad_number"),
+    ("NC", "empty_NC"),
 ]
 ANGLE_CHOICES = [
-    (0.0, "0°"),
-    (90.0, "90°"),
-    (180.0, "180° 翻转"),
-    (270.0, "270°"),
+    (0.0, "angle_0"),
+    (90.0, "angle_90"),
+    (180.0, "angle_180"),
+    (270.0, "angle_270"),
 ]
 
 # Uniform fixed width for ALL controls (dropdowns, spin fields, text) so the
@@ -63,6 +64,10 @@ def _choice_index(choices, value):
         if key == value:
             return i
     return 0
+
+
+def _choice_labels(choices, lang):
+    return [i18n.tr(key, lang) for _, key in choices]
 
 
 class PreviewCanvas(wx.Panel):
@@ -78,7 +83,8 @@ class PreviewCanvas(wx.Panel):
         super().__init__(parent, size=(-1, 180))
         self.style = LabelStyle()
         self.texts: list[str] = []
-        self.source = "示例文字"
+        self.source = i18n.tr("sample_source")
+        self.lang = i18n.LANG_ZH
         self.zoom = 1.0
         # Pan offset in pixels, applied on top of the auto-centred layout.
         self.pan_x = 0.0
@@ -143,14 +149,21 @@ class PreviewCanvas(wx.Panel):
         self.pan_y = 0.0
         self.Refresh()
 
-    def set_data(self, style: LabelStyle, texts=None, source: str = "示例文字"):
+    def set_data(self, style: LabelStyle, texts=None, source: str | None = None):
         self.style = style
         self.texts = [str(t) for t in (texts or []) if str(t).strip()]
-        self.source = source
+        self.source = source if source is not None else i18n.tr("sample_source", self.lang)
         self.Refresh()
 
     def set_style(self, style: LabelStyle):
         self.set_data(style, self.texts, self.source)
+
+    def set_language(self, lang: str):
+        self.lang = lang
+        if self.source == i18n.tr("sample_source", i18n.LANG_ZH) or \
+                self.source == i18n.tr("sample_source", i18n.LANG_EN):
+            self.source = i18n.tr("sample_source", lang)
+        self.Refresh()
 
     def _draw_label(self, dc, text: str, bw: float, bh: float,
                     cx: float, cy: float, scale: float, style: LabelStyle,
@@ -212,7 +225,7 @@ class PreviewCanvas(wx.Panel):
         source = self.source
         if not texts:
             texts = [style.sample_text or "GPIO_12"]
-            source = "示例文字"
+            source = i18n.tr("sample_source", self.lang)
 
         # Approximate KiCad stroke font extents: ~0.72 em per glyph, 1.45 em tall.
         items = []
@@ -259,27 +272,62 @@ class PreviewCanvas(wx.Panel):
         names = ", ".join(t[:16] for t in texts[:3])
         if len(texts) > 3:
             names += " …"
-        zoom_txt = f" · 缩放 {int(self.zoom * 100)}%" if abs(self.zoom - 1.0) > 1e-6 else ""
-        info = (f"预览来源：{source} · {names}   标签尺寸 ≈ {items[0][1]:.2f} × "
-                f"{items[0][2]:.2f} mm{zoom_txt}")
+        zoom_txt = (i18n.tr("preview_zoom", self.lang, pct=int(self.zoom * 100))
+                    if abs(self.zoom - 1.0) > 1e-6 else "")
+        info = i18n.tr("preview_source", self.lang, source=source, names=names,
+                       w=items[0][1], h=items[0][2], zoom=zoom_txt)
         iw, _ = dc.GetTextExtent(info)
         dc.DrawText(info, max(4, int((w - iw) / 2)), 7)
         # Hint at the bottom-right when not already showing the overflow line.
         if not overflow:
-            hint = "拖拽移动 · 滚轮缩放 · 双击放大 · 中键复位"
+            hint = i18n.tr("preview_hint", self.lang)
             hw, _ = dc.GetTextExtent(hint)
             dc.DrawText(hint, max(4, w - hw - 6), h - 13)
         if overflow:
-            more = f"… 其余 {overflow} 个标签未绘制"
+            more = i18n.tr("preview_overflow", self.lang, n=overflow)
             mw, _ = dc.GetTextExtent(more)
             dc.DrawText(more, max(4, int((w - mw) / 2)), h - 13)
 
 
+class SettingsDialog(wx.Dialog):
+    """Plugin settings: interface language (default follows the system)."""
+
+    def __init__(self, parent, preference: str, lang: str):
+        super().__init__(parent, title=i18n.tr("settings_title", lang), size=(340, -1))
+        self.SetIcon(parent.GetIcon())
+        box = wx.BoxSizer(wx.VERTICAL)
+        detected = i18n.resolve_language(i18n.LANG_AUTO)
+        detected_name = i18n.tr(
+            "lang_zh_name" if detected == i18n.LANG_ZH else "lang_en_name", lang)
+        box.Add(wx.StaticText(self, label=i18n.tr("settings_system", lang,
+                                                  detected=detected_name)),
+                0, wx.ALL, 10)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        row.Add(wx.StaticText(self, label=i18n.tr("settings_language", lang)),
+                0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+        self.cb_lang = wx.Choice(self, choices=[lbl for _, lbl in i18n.LANG_CHOICES])
+        self.cb_lang.SetSelection(_choice_index(
+            [(k, k) for k, _ in i18n.LANG_CHOICES], preference))
+        row.Add(self.cb_lang, 1, wx.EXPAND)
+        box.Add(row, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        box.Add(wx.StaticText(self, label=i18n.tr("settings_note", lang)),
+                0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
+        box.Add(self.CreateStdDialogButtonSizer(wx.OK | wx.CANCEL),
+                0, wx.EXPAND | wx.ALL, 10)
+        self.SetSizer(box)
+        self.Fit()
+
+    def get_preference(self) -> str:
+        return i18n.LANG_CHOICES[self.cb_lang.GetSelection()][0]
+
+
 class SilkLabelFrame(wx.Frame):
     def __init__(self, controller: LabelController, settings: dict | None = None):
-        super().__init__(None, title=TITLE, size=(760, 860))
-        self.controller = controller
         self.settings = dict(settings or {})
+        self.lang_pref = self.settings.get("language", i18n.LANG_AUTO)
+        self.lang = i18n.resolve_language(self.lang_pref)
+        super().__init__(None, title=i18n.tr("app_title", self.lang), size=(760, 860))
+        self.controller = controller
         self.style = LabelStyle()
         self._load_style_from_settings()
 
@@ -287,6 +335,8 @@ class SilkLabelFrame(wx.Frame):
         if icon_path and os.path.isfile(icon_path):
             self.SetIcons(wx.IconBundle(icon_path))
 
+        self._i18n_widgets = []   # (widget, translation key)
+        self._i18n_choices = []   # (choice, [(value, key), ...])
         self.SetSize((470, 820))
         self.SetMinSize((430, 640))
         panel = self
@@ -304,19 +354,23 @@ class SilkLabelFrame(wx.Frame):
         root = page_sizer
 
         # --- Status bar ---
-        status_box = wx.StaticBox(page, label="当前 PCB 选择状态")
-        status_sizer = wx.StaticBoxSizer(status_box, wx.VERTICAL)
+        self.status_box = wx.StaticBox(page, label=self.t("status_box"))
+        self._i18n_widgets.append((self.status_box, "status_box"))
+        status_sizer = wx.StaticBoxSizer(self.status_box, wx.VERTICAL)
         row = wx.BoxSizer(wx.HORIZONTAL)
-        self.status_text = wx.StaticText(status_box, label="正在读取选择…",
+        self.status_text = wx.StaticText(self.status_box, label=self.t("status_loading"),
                                          style=wx.ST_ELLIPSIZE_END)
         # StaticText defaults its min width to the full label width, so a long
         # selection summary would stretch the row and push the refresh button
         # off-screen.  A 1px min width lets it ellipsize inside the free space.
         self.status_text.SetMinSize((1, -1))
         row.Add(self.status_text, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        btn_refresh = wx.Button(status_box, label="刷新选择")
-        btn_refresh.Bind(wx.EVT_BUTTON, self._on_refresh)
-        row.Add(btn_refresh, 0)
+        self.btn_refresh = self._btn(self.status_box, "btn_refresh")
+        self.btn_refresh.Bind(wx.EVT_BUTTON, self._on_refresh)
+        row.Add(self.btn_refresh, 0)
+        self.btn_settings = self._btn(self.status_box, "btn_settings")
+        self.btn_settings.Bind(wx.EVT_BUTTON, self._on_settings)
+        row.Add(self.btn_settings, 0, wx.LEFT, 4)
         status_sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
         root.Add(status_sizer, 0, wx.EXPAND | wx.ALL, 6)
 
@@ -328,62 +382,63 @@ class SilkLabelFrame(wx.Frame):
         self.preview_expanded = False
 
         # --- Style options ---
-        style_box = wx.StaticBox(page, label="标签样式（端帽与文字）")
+        style_box = wx.StaticBox(page, label=self.t("style_box"))
+        self._i18n_widgets.append((style_box, "style_box"))
         s = wx.StaticBoxSizer(style_box, wx.VERTICAL)
         grid = wx.FlexGridSizer(cols=2, vgap=4, hgap=8)
         grid.AddGrowableCol(1, 1)  # controls take the remaining width
 
-        self.cb_mode = wx.Choice(style_box, choices=[label for _, label in MODE_CHOICES], size=(CTRL_W, -1))
+        self.cb_mode = self._choice(style_box, MODE_CHOICES, size=(CTRL_W, -1))
         self.cb_mode.SetSelection(_choice_index(MODE_CHOICES, self.style.mode))
         self.cb_mode.Bind(wx.EVT_CHOICE, self._on_mode_changed)
-        grid.Add(wx.StaticText(style_box, label="渲染模式"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_mode"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.cb_mode, 0)
 
         self.cb_left = wx.Choice(style_box, size=(CTRL_W, -1))
         self.cb_right = wx.Choice(style_box, size=(CTRL_W, -1))
         self.cb_left.Bind(wx.EVT_CHOICE, self._on_style_changed)
         self.cb_right.Bind(wx.EVT_CHOICE, self._on_style_changed)
-        grid.Add(wx.StaticText(style_box, label="左端帽"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_cap_left"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.cb_left, 0)
-        grid.Add(wx.StaticText(style_box, label="右端帽"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_cap_right"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.cb_right, 0)
         self._populate_caps(preserve=True)
 
         self.sp_depth = self._spin_float(style_box, 0.2, 2.0, 0.05, self.style.depth_ratio)
-        grid.Add(wx.StaticText(style_box, label="端帽深度比"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_depth"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_depth, 0)
 
         self.sp_cap_length = self._spin_float(
             style_box, 0.0, 3.0, 0.05, self.style.cap_length)
-        grid.Add(wx.StaticText(style_box, label="端帽长度"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_cap_length"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_cap_length, 0)
 
         self.sp_segments = wx.SpinCtrl(style_box, min=6, max=48, initial=self.style.segments, size=(CTRL_W, -1))
-        grid.Add(wx.StaticText(style_box, label="半圆分段数"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_segments"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_segments, 0)
 
         self.sp_height = self._spin_float(style_box, 0.5, 3.0, 0.05, self.style.text_height)
-        grid.Add(wx.StaticText(style_box, label="文字高度"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_height"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_height, 0)
 
         self.sp_stroke = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.stroke_width)
-        grid.Add(wx.StaticText(style_box, label="文字线宽"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_stroke"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_stroke, 0)
 
         self.sp_margin_x = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_x)
-        grid.Add(wx.StaticText(style_box, label="水平内边距"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_margin_x"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_margin_x, 0)
 
         self.sp_margin_y = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_y)
-        grid.Add(wx.StaticText(style_box, label="垂直内边距"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_margin_y"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_margin_y, 0)
 
         self.sp_border = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.border_width)
-        grid.Add(wx.StaticText(style_box, label="轮廓线宽"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_border"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.sp_border, 0)
 
         self.txt_sample = wx.TextCtrl(style_box, value=self.style.sample_text, size=(CTRL_W, -1))
-        grid.Add(wx.StaticText(style_box, label="示例文字"), 0, wx.ALIGN_CENTER_VERTICAL)
+        grid.Add(self._st(style_box, "lbl_sample"), 0, wx.ALIGN_CENTER_VERTICAL)
         grid.Add(self.txt_sample, 0)
 
         s.Add(grid, 0, wx.EXPAND | wx.ALL, 8)
@@ -397,46 +452,49 @@ class SilkLabelFrame(wx.Frame):
             ctrl.Bind(wx.EVT_TEXT, self._on_style_changed)
 
         # --- Auto placement options (second tab) ---
-        place_box = wx.StaticBox(page, label="多选焊盘自动生成网络标签")
+        place_box = wx.StaticBox(page, label=self.t("place_box"))
+        self._i18n_widgets.append((place_box, "place_box"))
         p = wx.StaticBoxSizer(place_box, wx.VERTICAL)
         pg = wx.FlexGridSizer(cols=2, vgap=4, hgap=8)
         pg.AddGrowableCol(1, 1)  # controls take the remaining width
 
-        self.cb_dir = wx.Choice(place_box, choices=[label for _, label in DIR_CHOICES], size=(CTRL_W, -1))
+        self.cb_dir = self._choice(place_box, DIR_CHOICES, size=(CTRL_W, -1))
         self.cb_dir.SetSelection(_choice_index(DIR_CHOICES, self.style.direction))
-        pg.Add(wx.StaticText(place_box, label="放置方向"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_direction"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.cb_dir, 0)
 
-        self.cb_angle = wx.Choice(place_box, choices=[label for _, label in ANGLE_CHOICES], size=(CTRL_W, -1))
+        self.cb_angle = self._choice(place_box, ANGLE_CHOICES, size=(CTRL_W, -1))
         self.cb_angle.SetSelection(_choice_index(ANGLE_CHOICES, self.style.text_angle))
-        pg.Add(wx.StaticText(place_box, label="文本旋转"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_angle"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.cb_angle, 0)
 
         self.sp_offset = self._spin_float(place_box, 0.1, 5.0, 0.05, self.style.offset)
-        pg.Add(wx.StaticText(place_box, label="距焊盘边缘"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_offset"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.sp_offset, 0)
 
         self.sp_gap = self._spin_float(place_box, 0.0, 3.0, 0.05, self.style.label_gap)
-        pg.Add(wx.StaticText(place_box, label="标签最小间距"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_gap"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.sp_gap, 0)
 
-        self.cb_layer = wx.Choice(place_box, choices=[label for _, label in LAYER_CHOICES], size=(CTRL_W, -1))
+        self.cb_layer = self._choice(place_box, LAYER_CHOICES, size=(CTRL_W, -1))
         self.cb_layer.SetSelection(_choice_index(LAYER_CHOICES, self.style.layer_mode))
-        pg.Add(wx.StaticText(place_box, label="丝印层"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_layer"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.cb_layer, 0)
 
-        self.cb_empty = wx.Choice(place_box, choices=[label for _, label in EMPTY_CHOICES], size=(CTRL_W, -1))
+        self.cb_empty = self._choice(place_box, EMPTY_CHOICES, size=(CTRL_W, -1))
         self.cb_empty.SetSelection(_choice_index(EMPTY_CHOICES, self.style.empty_net))
-        pg.Add(wx.StaticText(place_box, label="无网络焊盘"), 0, wx.ALIGN_CENTER_VERTICAL)
+        pg.Add(self._st(place_box, "lbl_empty"), 0, wx.ALIGN_CENTER_VERTICAL)
         pg.Add(self.cb_empty, 0)
 
         # Checkboxes span a full row below the grid instead of occupying the
         # label column, otherwise their long captions force the right column
         # (and the whole dialog) wider than the compact layout allows.
-        self.chk_rot = wx.CheckBox(place_box, label="纵向标签旋转90°")
+        self.chk_rot = wx.CheckBox(place_box, label=self.t("chk_rot"))
+        self._i18n_widgets.append((self.chk_rot, "chk_rot"))
         self.chk_rot.SetValue(self.style.rotate_with_row)
 
-        self.chk_group = wx.CheckBox(place_box, label="文本与端帽编组")
+        self.chk_group = wx.CheckBox(place_box, label=self.t("chk_group"))
+        self._i18n_widgets.append((self.chk_group, "chk_group"))
         self.chk_group.SetValue(self.style.use_group)
 
         # Placement controls share the same change handler as the style
@@ -458,22 +516,22 @@ class SilkLabelFrame(wx.Frame):
 
         # --- Shared actions / log at the bottom ---
         actions = wx.BoxSizer(wx.HORIZONTAL)
-        btn_decorate = wx.Button(panel, label="美化文本框", size=(-1, 32))
-        btn_generate = wx.Button(panel, label="焊盘/封装生成标签", size=(-1, 32))
-        btn_clear = wx.Button(panel, label="清除装饰", size=(-1, 32))
-        btn_decorate.Bind(wx.EVT_BUTTON, self._on_decorate)
-        btn_generate.Bind(wx.EVT_BUTTON, self._on_generate)
-        btn_clear.Bind(wx.EVT_BUTTON, self._on_clear)
+        self.btn_decorate = self._btn(panel, "btn_decorate", size=(-1, 32))
+        self.btn_generate = self._btn(panel, "btn_generate", size=(-1, 32))
+        self.btn_clear = self._btn(panel, "btn_clear", size=(-1, 32))
+        self.btn_decorate.Bind(wx.EVT_BUTTON, self._on_decorate)
+        self.btn_generate.Bind(wx.EVT_BUTTON, self._on_generate)
+        self.btn_clear.Bind(wx.EVT_BUTTON, self._on_clear)
         # Equal thirds so the three actions fill the full dialog width.
-        actions.Add(btn_decorate, 1, wx.EXPAND | wx.RIGHT, 4)
-        actions.Add(btn_generate, 1, wx.EXPAND | wx.RIGHT, 4)
-        actions.Add(btn_clear, 1, wx.EXPAND)
+        actions.Add(self.btn_decorate, 1, wx.EXPAND | wx.RIGHT, 4)
+        actions.Add(self.btn_generate, 1, wx.EXPAND | wx.RIGHT, 4)
+        actions.Add(self.btn_clear, 1, wx.EXPAND)
         outer.Add(actions, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         self.log = wx.TextCtrl(panel, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_NO_VSCROLL,
                                size=(-1, 56))
-        self.log.SetValue(f"[{VERSION}] 提示：选中反显文本框点「美化」；框选焊盘或选中整个封装，点「从选中焊盘/封装生成标签」。\n"
-                          "选中封装时自动对其全部焊盘按网络名放置标签；标签按每个焊盘自身铜层放 F/B.SilkS。")
+        self._log_is_welcome = True
+        self.log.SetValue(self.t("log_welcome", ver=VERSION))
         outer.Add(self.log, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
         columns.Add(left_col, 1, wx.EXPAND | wx.ALL, 6)
@@ -489,6 +547,40 @@ class SilkLabelFrame(wx.Frame):
         self.Bind(wx.EVT_ACTIVATE, self._on_activate)
         self._sync_style_from_controls()
         self._on_refresh(None)
+
+    def _on_settings(self, event):
+        dlg = SettingsDialog(self, self.lang_pref, self.lang)
+        if dlg.ShowModal() == wx.ID_OK:
+            pref = dlg.get_preference()
+            new_lang = i18n.resolve_language(pref)
+            changed = pref != self.lang_pref or new_lang != self.lang
+            self.lang_pref = pref
+            self.lang = new_lang
+            self.settings["language"] = pref
+            self._save_settings()
+            if changed:
+                self._apply_language()
+                name = self.t("lang_zh_name" if self.lang == i18n.LANG_ZH
+                              else "lang_en_name")
+                self._set_log(self.t("language_changed", lang=name))
+        dlg.Destroy()
+
+    def _apply_language(self):
+        """Refresh every visible label, choice and preview text in place."""
+        self.SetTitle(self.t("app_title"))
+        for widget, key in self._i18n_widgets:
+            widget.SetLabel(self.t(key))
+        for choice, choices in self._i18n_choices:
+            sel = choice.GetSelection()
+            choice.Set(_choice_labels(choices, self.lang))
+            if 0 <= sel < choice.GetCount():
+                choice.SetSelection(sel)
+        self._populate_caps(preserve=True)
+        self.preview.set_language(self.lang)
+        if self._log_is_welcome:
+            self.log.SetValue(self.t("log_welcome", ver=VERSION))
+        self._on_refresh(None)
+        self.Layout()
 
     def _toggle_preview_expand(self):
         """Double-click: grow preview over the parameter area, or restore it.
@@ -511,6 +603,24 @@ class SilkLabelFrame(wx.Frame):
         self.page.Layout()
         self.preview.Refresh()
         self.page.Scroll(0, 0)
+
+    def t(self, key, **kwargs) -> str:
+        return i18n.tr(key, self.lang, **kwargs)
+
+    def _st(self, parent, key, *args, **kwargs):
+        w = wx.StaticText(parent, label=self.t(key), *args, **kwargs)
+        self._i18n_widgets.append((w, key))
+        return w
+
+    def _btn(self, parent, key, *args, **kwargs):
+        w = wx.Button(parent, label=self.t(key), *args, **kwargs)
+        self._i18n_widgets.append((w, key))
+        return w
+
+    def _choice(self, parent, choices, *args, **kwargs):
+        w = wx.Choice(parent, choices=_choice_labels(choices, self.lang), *args, **kwargs)
+        self._i18n_choices.append((w, choices))
+        return w
 
     @staticmethod
     def _find_icon() -> str:
@@ -543,12 +653,12 @@ class SilkLabelFrame(wx.Frame):
         if preserve:
             for cb, side, key in sides:
                 label = cb.GetStringSelection()
-                names = cap_display_names(caps, side)
+                names = cap_display_names(caps, side, self.lang)
                 if label in names:
                     prev[key] = keys[names.index(label)]
         for cb, side, key in sides:
             cb.Clear()
-            cb.Append(cap_display_names(caps, side))
+            cb.Append(cap_display_names(caps, side, self.lang))
         for cb, side, key in sides:
             wanted = prev.get(key, getattr(self.style, key))
             if wanted not in caps:
@@ -605,6 +715,7 @@ class SilkLabelFrame(wx.Frame):
         s.rotate_with_row = self.chk_rot.GetValue()
         s.use_group = self.chk_group.GetValue()
         self.settings.update(s.__dict__)
+        self.settings["language"] = self.lang_pref
         self._save_settings()
 
     def _on_mode_changed(self, event):
@@ -624,28 +735,35 @@ class SilkLabelFrame(wx.Frame):
             event.Skip()
 
     def _set_log(self, text: str):
+        self._log_is_welcome = False
         self.log.SetValue(text)
 
+    @staticmethod
+    def _is_sample_source(source: str) -> bool:
+        return source in (i18n.tr("sample_source", i18n.LANG_ZH),
+                          i18n.tr("sample_source", i18n.LANG_EN))
+
     def _on_refresh(self, event):
-        label = "文本框:0 · 焊盘:0 · 封装:0 · 图形:0"
+        sample = self.t("sample_source")
+        label = self.t("status_counts", tb=0, pad=0, fp=0, shape=0)
         try:
             sel = self.controller.get_selection()
-            label = (
-                f"文本框:{len(sel.textboxes)} · 焊盘:{len(sel.pads)} · "
-                f"封装:{len(sel.footprints)} · 图形:{len(sel.shapes)}"
-            )
+            label = self.t("status_counts", tb=len(sel.textboxes), pad=len(sel.pads),
+                           fp=len(sel.footprints), shape=len(sel.shapes))
             self.status_text.SetLabel(label)
         except Exception as exc:
-            self.status_text.SetLabel("读取选择失败：" + str(exc))
-            self.preview.set_data(self.style, [self.style.sample_text or "GPIO_12"], "示例文字")
+            self.status_text.SetLabel(self.t("status_read_fail") + str(exc))
+            self.preview.set_data(self.style, [self.style.sample_text or "GPIO_12"], sample)
             return
         try:
             texts, source = self.controller.preview_texts(self.style)
         except Exception:
-            texts, source = [self.style.sample_text or "GPIO_12"], "示例文字"
-        if source != "示例文字" and texts:
+            texts, source = [self.style.sample_text or "GPIO_12"], sample
+        if self._is_sample_source(source):
+            source = sample
+        elif texts:
             names = ", ".join(texts[:4]) + (" …" if len(texts) > 4 else "")
-            self.status_text.SetLabel(label + f"   |   标签文本：{names}")
+            self.status_text.SetLabel(label + self.t("status_nets", names=names))
         self.preview.set_data(self.style, texts, source)
 
     def _on_activate(self, event):
@@ -659,11 +777,11 @@ class SilkLabelFrame(wx.Frame):
             with wx.BusyCursor():
                 fn()
         except ValueError as exc:
-            wx.MessageBox(str(exc), TITLE, wx.OK | wx.ICON_WARNING)
+            wx.MessageBox(str(exc), self.t("app_title"), wx.OK | wx.ICON_WARNING)
         except Exception:
             err = traceback.format_exc()
             self._set_log(err)
-            wx.MessageBox("操作失败，详情见下方日志：\n\n" + str(err), TITLE,
+            wx.MessageBox(self.t("error_detail", err=err), self.t("app_title"),
                           wx.OK | wx.ICON_ERROR)
 
     def _on_decorate(self, event):
@@ -671,17 +789,16 @@ class SilkLabelFrame(wx.Frame):
             self._sync_style_from_controls()
             sel = self.controller.get_selection()
             if not sel.textboxes:
-                raise ValueError("请先在 PCB 编辑器中选中一个或多个「文本框（Text Box）」。"
-                                 "插件会自动将其设为反显（Knockout）并添加整体丝印外轮廓。")
+                raise ValueError(self.t("decorate_need_box"))
             ok, errors = 0, []
             for tb in sel.textboxes:
                 try:
                     ok += self.controller.decorate_textbox(tb, self.style)
                 except Exception as exc:
                     errors.append(f"{getattr(tb, 'value', '?')}: {exc}")
-            msg = f"已为 {len(sel.textboxes)} 个文本框添加 {ok} 个整体丝印外轮廓图形（文本保持原生可编辑）。"
+            msg = self.t("decorate_ok", n=len(sel.textboxes), ok=ok)
             if errors:
-                msg += "\n未处理：\n" + "\n".join(errors)
+                msg += self.t("decorate_unprocessed", errs="\n".join(errors))
             self._set_log(msg)
             self._on_refresh(None)
         self._guard(_run)
@@ -691,8 +808,7 @@ class SilkLabelFrame(wx.Frame):
             self._sync_style_from_controls()
             sel = self.controller.get_selection()
             n = self.controller.clear_decorations(sel.textboxes, sel.shapes)
-            self._set_log(f"已清除 {n} 个由本插件生成的端帽/轮廓图形。" if n
-                          else "当前选择中没有本插件生成的装饰图形。")
+            self._set_log(self.t("clear_ok", n=n) if n else self.t("clear_none"))
             self._on_refresh(None)
         self._guard(_run)
 
@@ -700,14 +816,14 @@ class SilkLabelFrame(wx.Frame):
         def _run():
             self._sync_style_from_controls()
             plan = self.controller.generate_from_pads(self.style)
-            skipped = f"\n跳过 {len(plan.skipped)} 个：" + "；".join(plan.skipped[:6])
-            if len(plan.skipped) > 6:
-                skipped += " …"
+            skipped = ""
+            if plan.skipped:
+                items = "；".join(plan.skipped[:6]) + (" …" if len(plan.skipped) > 6 else "")
+                skipped = self.t("generate_skipped", n=len(plan.skipped), items=items)
             self._set_log(
-                f"根据网络生成 {len(plan.labels)} 个丝印标签（{plan.created} 个图元），"
-                f"方向：{plan.direction_used}。"
-                + (skipped if plan.skipped else "")
-                + "\n提示：Ctrl+Z 可一次撤销整批标签。"
+                self.t("generate_ok", n=len(plan.labels), created=plan.created,
+                       dir=plan.direction_used)
+                + skipped + self.t("generate_undo")
             )
             self._on_refresh(None)
         self._guard(_run)
