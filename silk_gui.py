@@ -365,6 +365,8 @@ def _win32_api():
     u32.SetWindowPos.argtypes = [vp, vp, ctypes.c_int, ctypes.c_int,
                                  ctypes.c_int, ctypes.c_int, ctypes.c_uint]
     u32.SetWindowPos.restype = wintypes.BOOL
+    u32.GetClassNameW.argtypes = [vp, ctypes.c_wchar_p, ctypes.c_int]
+    u32.GetClassNameW.restype = ctypes.c_int
     u32._silk_proto_done = True
     return u32
 
@@ -392,24 +394,7 @@ def _same_process_hwnd(hwnd) -> bool:
 
 
 def _capture_owner_hwnd() -> int:
-    """HWND of the KiCad window that launched the plugin (foreground at start).
-
-    The plugin is started from the PCB editor, so the editor frame is the
-    foreground window when this runs.  Making that window the dialog's *owner*
-    (Win32 GWL_HWNDPARENT) keeps the dialog floating above the editor — so the
-    user can still click pads/footprints behind it — while normal applications
-    are free to cover it, unlike a global wx.STAY_ON_TOP.
-    """
-    try:
-        u32 = _win32_api()
-        hwnd = u32.GetForegroundWindow()
-        # The owner must be a real, visible, top-level window of this process.
-        if hwnd and u32.IsWindow(hwnd) and u32.IsWindowVisible(hwnd) \
-                and _same_process_hwnd(hwnd) \
-                and u32.GetWindowLongPtrW(hwnd, GWL_HWNDPARENT) is None:
-            return hwnd
-    except Exception:
-        pass
+    """Kept for reference; floating now adopts the foreground dynamically."""
     return 0
 
 
@@ -418,8 +403,10 @@ class SilkLabelFrame(wx.Frame):
         self.settings = dict(settings or {})
         self.lang_pref = self.settings.get("language", i18n.LANG_AUTO)
         self.lang = i18n.resolve_language(self.lang_pref)
-        # Capture the owner before anything of ours can take focus.
-        self._owner_hwnd = _capture_owner_hwnd()
+        # The KiCad window to float above is adopted dynamically while polling
+        # (see _keep_above_editor); nothing is captured or owned up front.
+        self._owner_hwnd = 0
+        self._float_logged = False
         # Not globally topmost: the dialog is owned by the KiCad PCB editor
         # window (see _attach_owner), so it floats above the editor — where the
         # user keeps clicking pads/footprints — but normal applications can
@@ -666,34 +653,43 @@ class SilkLabelFrame(wx.Frame):
         self._attach_owner()
 
     def _attach_owner(self) -> None:
-        """Float above the KiCad editor via periodic z-order bumps.
-
-        Win32 window ownership (GWL_HWNDPARENT) proved fragile inside KiCad's
-        process: whatever ends up as the owner can hide or destroy the dialog
-        with it — the dialog literally vanished when the user selected items.
-        So there is deliberately NO ownership link.  Instead the poll loop
-        nudges the dialog to the top of the normal z-band whenever the PCB
-        editor is the foreground window (no focus stealing), which floats it
-        above the editor while leaving every other application alone.
-        """
-        self._float_fallback = bool(self._owner_hwnd)
+        """Nothing to attach: floating adopts the KiCad foreground window on
+        the fly (see _keep_above_editor).  Kept as a no-op for compatibility."""
+        self._float_fallback = False
 
     def _keep_above_editor(self) -> None:
-        """Bump the dialog above the editor while the editor is foreground."""
+        """Float above KiCad while a KiCad window is foreground.
+
+        Every poll: if the foreground window belongs to the KiCad process and
+        is not this dialog, adopt it and bump the dialog to the top of the
+        normal z-band with SWP_NOACTIVATE — the dialog floats above whatever
+        KiCad window the user is working in, without stealing focus, and other
+        applications are left completely alone.  There is deliberately no
+        Win32 ownership link, so nothing can hide or destroy this dialog as a
+        side effect.
+        """
+        import ctypes
         try:
-            owner = self._owner_hwnd
-            if not owner:
+            hwnd = self.GetHandle()
+            if not hwnd or not self.IsShown() or self.IsIconized():
                 return
             u32 = _win32_api()
-            if not u32.IsWindow(owner) or not u32.IsWindowVisible(owner):
-                self._owner_hwnd = 0  # editor closed: stop floating
-                return
             fg = u32.GetForegroundWindow()
-            hwnd = self.GetHandle()
-            if not hwnd or fg == hwnd or fg != owner:
-                return  # dialog active, editor not foreground, or other app
-            if not self.IsShown() or self.IsIconic():
+            if not fg or fg == hwnd:
+                return  # dialog itself is foreground: nothing to do
+            if not _same_process_hwnd(fg):
+                return  # another application is foreground: leave z-order alone
+            # Native message boxes / common dialogs must stay on top of us.
+            cls = ctypes.create_unicode_buffer(256)
+            u32.GetClassNameW(fg, cls, 256)
+            if cls.value == "#32770":
                 return
+            if self._owner_hwnd != fg:
+                self._owner_hwnd = fg  # adopt the KiCad window in use
+                if not self._float_logged:
+                    self._float_logged = True
+                    self.log.AppendText(
+                        f"[SilkLabelArt] float: tracking KiCad window 0x{fg:X}\n")
             u32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
                              | SWP_NOOWNERZORDER)
