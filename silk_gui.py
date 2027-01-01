@@ -21,7 +21,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-21c-iconbuttons"
+VERSION = "v2026-12-21d-enlayoutfix"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -57,6 +57,19 @@ ANGLE_CHOICES = [
 # Uniform fixed width for ALL controls (dropdowns, spin fields, text) so the
 # two columns stay compact and every field lines up the same length.
 CTRL_W = 80
+
+
+class CompactStaticBox(wx.StaticBox):
+    """A StaticBox whose title does not inflate the sizer's minimum width.
+
+    wxWidgets includes the box title in a StaticBox's best size.  English
+    titles such as "Auto Net Labels from Selected Pads" are wider than the
+    compact two-column layout, which used to push the whole page past the
+    dialog width and clip the refresh/settings buttons on the right.
+    """
+
+    def DoGetBestSize(self):
+        return wx.Size(1, 1)
 
 
 def _choice_index(choices, value):
@@ -355,7 +368,7 @@ class SilkLabelFrame(wx.Frame):
         root = page_sizer
 
         # --- Status bar ---
-        self.status_box = wx.StaticBox(page, label=self.t("status_box"))
+        self.status_box = CompactStaticBox(page, label=self.t("status_box"))
         self._i18n_widgets.append((self.status_box, "status_box"))
         status_sizer = wx.StaticBoxSizer(self.status_box, wx.VERTICAL)
         row = wx.BoxSizer(wx.HORIZONTAL)
@@ -383,7 +396,7 @@ class SilkLabelFrame(wx.Frame):
         self.preview_expanded = False
 
         # --- Style options ---
-        style_box = wx.StaticBox(page, label=self.t("style_box"))
+        style_box = CompactStaticBox(page, label=self.t("style_box"))
         self._i18n_widgets.append((style_box, "style_box"))
         s = wx.StaticBoxSizer(style_box, wx.VERTICAL)
         grid = wx.FlexGridSizer(cols=2, vgap=4, hgap=8)
@@ -393,57 +406,61 @@ class SilkLabelFrame(wx.Frame):
         self.cb_mode.SetSelection(_choice_index(MODE_CHOICES, self.style.mode))
         self.cb_mode.Bind(wx.EVT_CHOICE, self._on_mode_changed)
         grid.Add(self._st(style_box, "lbl_mode"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.cb_mode, 0)
+        grid.Add(self.cb_mode, 0, wx.FIXED_MINSIZE)
 
         self.cb_left = wx.Choice(style_box, size=(CTRL_W, -1))
         self.cb_right = wx.Choice(style_box, size=(CTRL_W, -1))
+        self.cb_left.SetMinSize((CTRL_W, -1))
+        self.cb_right.SetMinSize((CTRL_W, -1))
         self.cb_left.Bind(wx.EVT_CHOICE, self._on_style_changed)
         self.cb_right.Bind(wx.EVT_CHOICE, self._on_style_changed)
         grid.Add(self._st(style_box, "lbl_cap_left"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.cb_left, 0)
+        grid.Add(self.cb_left, 0, wx.FIXED_MINSIZE)
         grid.Add(self._st(style_box, "lbl_cap_right"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.cb_right, 0)
+        grid.Add(self.cb_right, 0, wx.FIXED_MINSIZE)
         self._populate_caps(preserve=True)
 
         self.sp_depth = self._spin_float(style_box, 0.2, 2.0, 0.05, self.style.depth_ratio)
         grid.Add(self._st(style_box, "lbl_depth"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_depth, 0)
+        grid.Add(self.sp_depth, 0, wx.FIXED_MINSIZE)
 
         self.sp_cap_length = self._spin_float(
             style_box, 0.0, 3.0, 0.05, self.style.cap_length)
         grid.Add(self._st(style_box, "lbl_cap_length"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_cap_length, 0)
+        grid.Add(self.sp_cap_length, 0, wx.FIXED_MINSIZE)
 
         self.sp_segments = wx.SpinCtrl(style_box, min=6, max=48, initial=self.style.segments, size=(CTRL_W, -1))
+        self.sp_segments.SetMinSize((CTRL_W, -1))
         grid.Add(self._st(style_box, "lbl_segments"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_segments, 0)
+        grid.Add(self.sp_segments, 0, wx.FIXED_MINSIZE)
 
         self.sp_height = self._spin_float(style_box, 0.5, 3.0, 0.05, self.style.text_height)
         grid.Add(self._st(style_box, "lbl_height"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_height, 0)
+        grid.Add(self.sp_height, 0, wx.FIXED_MINSIZE)
 
         self.sp_stroke = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.stroke_width)
         grid.Add(self._st(style_box, "lbl_stroke"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_stroke, 0)
+        grid.Add(self.sp_stroke, 0, wx.FIXED_MINSIZE)
 
         self.sp_margin_x = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_x)
         grid.Add(self._st(style_box, "lbl_margin_x"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_margin_x, 0)
+        grid.Add(self.sp_margin_x, 0, wx.FIXED_MINSIZE)
 
         self.sp_margin_y = self._spin_float(style_box, 0.05, 1.5, 0.05, self.style.margin_y)
         grid.Add(self._st(style_box, "lbl_margin_y"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_margin_y, 0)
+        grid.Add(self.sp_margin_y, 0, wx.FIXED_MINSIZE)
 
         self.sp_border = self._spin_float(style_box, 0.05, 0.5, 0.01, self.style.border_width)
         grid.Add(self._st(style_box, "lbl_border"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.sp_border, 0)
+        grid.Add(self.sp_border, 0, wx.FIXED_MINSIZE)
 
         self.txt_sample = wx.TextCtrl(style_box, value=self.style.sample_text, size=(CTRL_W, -1))
+        self.txt_sample.SetMinSize((CTRL_W, -1))
         grid.Add(self._st(style_box, "lbl_sample"), 0, wx.ALIGN_CENTER_VERTICAL)
-        grid.Add(self.txt_sample, 0)
+        grid.Add(self.txt_sample, 0, wx.FIXED_MINSIZE)
 
         s.Add(grid, 0, wx.EXPAND | wx.ALL, 8)
-        left_col.Add(s, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        left_col.Add(s, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 4)
 
         for ctrl in (self.sp_depth, self.sp_cap_length, self.sp_segments, self.sp_height,
                      self.sp_stroke, self.sp_margin_x, self.sp_margin_y, self.sp_border,
@@ -453,7 +470,7 @@ class SilkLabelFrame(wx.Frame):
             ctrl.Bind(wx.EVT_TEXT, self._on_style_changed)
 
         # --- Auto placement options (second tab) ---
-        place_box = wx.StaticBox(page, label=self.t("place_box"))
+        place_box = CompactStaticBox(page, label=self.t("place_box"))
         self._i18n_widgets.append((place_box, "place_box"))
         p = wx.StaticBoxSizer(place_box, wx.VERTICAL)
         pg = wx.FlexGridSizer(cols=2, vgap=4, hgap=8)
@@ -462,30 +479,30 @@ class SilkLabelFrame(wx.Frame):
         self.cb_dir = self._choice(place_box, DIR_CHOICES, size=(CTRL_W, -1))
         self.cb_dir.SetSelection(_choice_index(DIR_CHOICES, self.style.direction))
         pg.Add(self._st(place_box, "lbl_direction"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.cb_dir, 0)
+        pg.Add(self.cb_dir, 0, wx.FIXED_MINSIZE)
 
         self.cb_angle = self._choice(place_box, ANGLE_CHOICES, size=(CTRL_W, -1))
         self.cb_angle.SetSelection(_choice_index(ANGLE_CHOICES, self.style.text_angle))
         pg.Add(self._st(place_box, "lbl_angle"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.cb_angle, 0)
+        pg.Add(self.cb_angle, 0, wx.FIXED_MINSIZE)
 
         self.sp_offset = self._spin_float(place_box, 0.1, 5.0, 0.05, self.style.offset)
         pg.Add(self._st(place_box, "lbl_offset"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.sp_offset, 0)
+        pg.Add(self.sp_offset, 0, wx.FIXED_MINSIZE)
 
         self.sp_gap = self._spin_float(place_box, 0.0, 3.0, 0.05, self.style.label_gap)
         pg.Add(self._st(place_box, "lbl_gap"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.sp_gap, 0)
+        pg.Add(self.sp_gap, 0, wx.FIXED_MINSIZE)
 
         self.cb_layer = self._choice(place_box, LAYER_CHOICES, size=(CTRL_W, -1))
         self.cb_layer.SetSelection(_choice_index(LAYER_CHOICES, self.style.layer_mode))
         pg.Add(self._st(place_box, "lbl_layer"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.cb_layer, 0)
+        pg.Add(self.cb_layer, 0, wx.FIXED_MINSIZE)
 
         self.cb_empty = self._choice(place_box, EMPTY_CHOICES, size=(CTRL_W, -1))
         self.cb_empty.SetSelection(_choice_index(EMPTY_CHOICES, self.style.empty_net))
         pg.Add(self._st(place_box, "lbl_empty"), 0, wx.ALIGN_CENTER_VERTICAL)
-        pg.Add(self.cb_empty, 0)
+        pg.Add(self.cb_empty, 0, wx.FIXED_MINSIZE)
 
         # Checkboxes span a full row below the grid instead of occupying the
         # label column, otherwise their long captions force the right column
@@ -513,7 +530,7 @@ class SilkLabelFrame(wx.Frame):
         p.Add(pg, 0, wx.EXPAND | wx.ALL, 8)
         p.Add(self.chk_rot, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
         p.Add(self.chk_group, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
-        right_col.Add(p, 0, wx.EXPAND | wx.ALL, 6)
+        right_col.Add(p, 0, wx.EXPAND | wx.ALL, 4)
 
         # --- Shared actions / log at the bottom ---
         actions = wx.BoxSizer(wx.HORIZONTAL)
@@ -535,8 +552,8 @@ class SilkLabelFrame(wx.Frame):
         self.log.SetValue(self.t("log_welcome", ver=VERSION))
         outer.Add(self.log, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
 
-        columns.Add(left_col, 1, wx.EXPAND | wx.ALL, 6)
-        columns.Add(right_col, 1, wx.EXPAND | wx.ALL, 6)
+        columns.Add(left_col, 1, wx.EXPAND | wx.ALL, 3)
+        columns.Add(right_col, 1, wx.EXPAND | wx.ALL, 3)
         self.columns_item = page_sizer.Add(columns, 1, wx.EXPAND)
         self.page_sizer = page_sizer
         self.page = page
@@ -622,6 +639,7 @@ class SilkLabelFrame(wx.Frame):
 
     def _choice(self, parent, choices, *args, **kwargs):
         w = wx.Choice(parent, choices=_choice_labels(choices, self.lang), *args, **kwargs)
+        w.SetMinSize((CTRL_W, -1))
         self._i18n_choices.append((w, choices))
         return w
 
@@ -659,8 +677,10 @@ class SilkLabelFrame(wx.Frame):
 
     @staticmethod
     def _spin_float(parent, lo, hi, inc, val):
-        return wx.SpinCtrlDouble(parent, min=lo, max=hi, inc=inc,
+        ctrl = wx.SpinCtrlDouble(parent, min=lo, max=hi, inc=inc,
                                  initial=float(val), size=(CTRL_W, -1))
+        ctrl.SetMinSize((CTRL_W, -1))
+        return ctrl
 
     def _populate_caps(self, preserve: bool = True):
         """Repopulate cap choices for the active mode, keeping selections.
