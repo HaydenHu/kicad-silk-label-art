@@ -78,6 +78,12 @@ TABLE = {
         "preview_hint": "拖拽移动 · 滚轮缩放 · 双击放大 · 中键复位",
         "preview_overflow": "… 其余 {n} 个标签未绘制",
         "sample_source": "示例文字",
+        "src_textboxes": "选中文本框",
+        "src_pads": "选中焊盘网络",
+        "src_fp_pads": "选中封装焊盘网络",
+        "src_pads_fp": "选中焊盘/封装网络",
+        "src_no_labels": "（无可生成标签）",
+        "src_text": "选中文本",
         "log_welcome": "[{ver}] 提示：选中反显文本框点「美化」；框选焊盘或选中整个封装，点「焊盘/封装生成标签」。\n"
                        "选中封装时自动对其全部焊盘按网络名放置标签；标签按每个焊盘自身铜层放 F/B.SilkS。",
         "error_detail": "操作失败，详情见下方日志：\n\n{err}",
@@ -157,6 +163,12 @@ TABLE = {
         "preview_hint": "Drag pan · Wheel zoom · Dbl-click expand · Mid-click reset",
         "preview_overflow": "… {n} more labels not drawn",
         "sample_source": "Sample",
+        "src_textboxes": "Text boxes",
+        "src_pads": "Pad nets",
+        "src_fp_pads": "Footprint pad nets",
+        "src_pads_fp": "Pad/footprint nets",
+        "src_no_labels": " (no labels)",
+        "src_text": "Selected text",
         "log_welcome": "[{ver}] Tip: select knockout text boxes and click Decorate; select pads or a footprint "
                        "and click Generate Labels.\nFootprints expand to all pads; each label goes to F/B.SilkS "
                        "according to its own pad copper layer.",

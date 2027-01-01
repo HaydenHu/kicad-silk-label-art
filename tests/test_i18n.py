@@ -46,6 +46,19 @@ class TestI18n(unittest.TestCase):
                 for key in keys:
                     self.assertNotEqual(i18n.tr(key, lang), key)
 
+    def test_preview_source_keys_localized(self):
+        keys = ("src_textboxes", "src_pads", "src_fp_pads", "src_pads_fp",
+                "src_no_labels", "src_text")
+        for key in keys:
+            zh = i18n.tr(key, i18n.LANG_ZH)
+            en = i18n.tr(key, i18n.LANG_EN)
+            self.assertNotEqual(zh, key)
+            self.assertNotEqual(en, key)
+            # English source descriptions must not fall back to Chinese.
+            self.assertNotEqual(zh, en)
+        for key in ("src_textboxes", "src_pads", "src_fp_pads", "src_pads_fp", "src_text"):
+            self.assertTrue(i18n.tr(key, i18n.LANG_EN).isascii(), key)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,7 @@ Dependencies are installed automatically by KiCad into the plugin's Python envir
 3. Click the **Silkscreen Label Art** toolbar button.
 4. Adjust the style parameters in the dialog (two columns: label style and multi-pad parameters), then apply.
 
-The window title shows the plugin version (e.g. `v1.0.2`), and the dialog logs a version marker on its first line so you can confirm the loaded code version.
+The window title shows the plugin version (e.g. `v1.0.3`), and the dialog logs a version marker on its first line so you can confirm the loaded code version. The preview header's source description ("Text boxes", "Footprint pad nets", "Pad nets", "Selected text", "Sample") follows the selected UI language as well.
 
 ### Language / Settings
 

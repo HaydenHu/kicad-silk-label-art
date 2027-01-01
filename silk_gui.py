@@ -803,7 +803,7 @@ class SilkLabelFrame(wx.Frame):
             self.preview.set_data(self.style, [self.style.sample_text or "GPIO_12"], sample)
             return
         try:
-            texts, source = self.controller.preview_texts(self.style)
+            texts, source = self.controller.preview_texts(self.style, lang=self.lang)
         except Exception:
             texts, source = [self.style.sample_text or "GPIO_12"], sample
         if self._is_sample_source(source):

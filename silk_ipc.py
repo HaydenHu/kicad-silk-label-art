@@ -25,6 +25,7 @@ from cap_geometry import (
     LabelBox, LabelStyle, PadInfo, PlacementResult,
     knockout_frame, knockout_text_rect, outline_perimeter, plan_pad_labels,
 )
+import i18n
 
 NM_PER_MM = 1_000_000
 PLUGIN_TAG = "SilkLabelArt"
@@ -690,13 +691,19 @@ class LabelController:
             ))
         return result
 
-    def preview_texts(self, style: LabelStyle) -> tuple[list[str], str]:
+    def preview_texts(self, style: LabelStyle,
+                      lang: str | None = None) -> tuple[list[str], str]:
         """Return (label texts, source description) for the live GUI preview.
 
         Selection priority: knockout/text boxes -> pads (using the exact net-label
         planning logic so the preview matches generation) -> plain PCB text ->
-        configured sample text.
+        configured sample text.  ``lang`` localizes the source description.
         """
+        lang = lang or i18n.LANG_ZH
+
+        def _src(key: str) -> str:
+            return i18n.tr(key, lang)
+
         board = self.session.get_board()
         sel = self.get_selection(board)
 
@@ -704,22 +711,22 @@ class LabelController:
             texts = [str(getattr(tb, "value", "") or "").strip() for tb in sel.textboxes]
             texts = [t for t in texts if t][:8]
             if texts:
-                return texts, "选中文本框"
+                return texts, _src("src_textboxes")
 
         # Directly selected pads and pads expanded from selected footprints.
         pads, fp_bboxes, fp_sides = self.expand_pads(board, sel)
         if pads:
-            source = "选中焊盘网络"
+            source = _src("src_pads")
             if sel.footprints and not sel.pads:
-                source = "选中封装焊盘网络"
+                source = _src("src_fp_pads")
             elif sel.footprints:
-                source = "选中焊盘/封装网络"
+                source = _src("src_pads_fp")
             try:
                 pad_infos = self._pad_infos(pads, board, fp_bboxes, fp_sides)
                 plan = plan_pad_labels(pad_infos, self.session.text_extents_fn(style), style)
                 if plan.labels:
                     return [lb.text for lb in plan.labels][:8], source
-                return [], source + "（无可生成标签）"
+                return [], source + _src("src_no_labels")
             except Exception:
                 names = []
                 for pad in pads:
@@ -736,11 +743,11 @@ class LabelController:
                      for t in board.get_selection(types=enums_pb2.KOT_PCB_TEXT)]
             texts = [t for t in texts if t][:8]
             if texts:
-                return texts, "选中文本"
+                return texts, _src("src_text")
         except Exception:
             pass
 
-        return [style.sample_text or "GPIO_12"], "示例文字"
+        return [style.sample_text or "GPIO_12"], _src("sample_source")
 
     def generate_from_pads(self, style: LabelStyle) -> PlacementResult:
         """Create net-name labels for selected pads and all pads of selected footprints."""
