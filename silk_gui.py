@@ -663,47 +663,40 @@ class SilkLabelFrame(wx.Frame):
         self._poll_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_poll)
         self._poll_timer.Start(POLL_INTERVAL_MS)
-        self._float_fallback = False
         self._attach_owner()
 
     def _attach_owner(self) -> None:
-        """Win32-own the dialog by the KiCad editor: floats above it only."""
-        try:
-            if not self._owner_hwnd:
-                return  # standalone run / smoke test: plain floating window
-            u32 = _win32_api()
-            hwnd = self.GetHandle()
-            if not hwnd or hwnd == self._owner_hwnd:
-                return
-            if hasattr(u32, "SetWindowLongPtrW"):
-                u32.SetWindowLongPtrW(hwnd, GWL_HWNDPARENT, self._owner_hwnd)
-                attached = u32.GetWindowLongPtrW(hwnd, GWL_HWNDPARENT) == self._owner_hwnd
-            else:  # 32-bit Python: plain long API
-                u32.SetWindowLongW(hwnd, GWL_HWNDPARENT, int(self._owner_hwnd))
-                attached = u32.GetWindowLongW(hwnd, GWL_HWNDPARENT) == int(self._owner_hwnd)
-            if not attached:
-                # Ownership refused (e.g. cross-thread): keep the dialog above
-                # the editor with a gentle z-order bump instead — never steal
-                # focus, and other applications can still cover the dialog.
-                self._float_fallback = True
-        except Exception:
-            self._float_fallback = False
+        """Float above the KiCad editor via periodic z-order bumps.
+
+        Win32 window ownership (GWL_HWNDPARENT) proved fragile inside KiCad's
+        process: whatever ends up as the owner can hide or destroy the dialog
+        with it — the dialog literally vanished when the user selected items.
+        So there is deliberately NO ownership link.  Instead the poll loop
+        nudges the dialog to the top of the normal z-band whenever the PCB
+        editor is the foreground window (no focus stealing), which floats it
+        above the editor while leaving every other application alone.
+        """
+        self._float_fallback = bool(self._owner_hwnd)
 
     def _keep_above_editor(self) -> None:
-        """Fallback float: bump the dialog to the top of the normal z-band."""
+        """Bump the dialog above the editor while the editor is foreground."""
         try:
-            if not (self._float_fallback and self._owner_hwnd and self.IsShown()
-                    and not self.IsIconic()):
+            owner = self._owner_hwnd
+            if not owner:
                 return
             u32 = _win32_api()
+            if not u32.IsWindow(owner) or not u32.IsWindowVisible(owner):
+                self._owner_hwnd = 0  # editor closed: stop floating
+                return
             fg = u32.GetForegroundWindow()
             hwnd = self.GetHandle()
-            if fg and fg != hwnd and _same_process_hwnd(fg):
-                # The KiCad editor is foreground: float above it without
-                # stealing focus.  Other applications are left alone.
-                u32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
-                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-                                 | SWP_NOOWNERZORDER)
+            if not hwnd or fg == hwnd or fg != owner:
+                return  # dialog active, editor not foreground, or other app
+            if not self.IsShown() or self.IsIconic():
+                return
+            u32.SetWindowPos(hwnd, None, 0, 0, 0, 0,
+                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+                             | SWP_NOOWNERZORDER)
         except Exception:
             pass
 
@@ -729,7 +722,6 @@ class SilkLabelFrame(wx.Frame):
         self._poll_busy = True
         try:
             self._keep_above_editor()
-            self._check_owner_alive()
             sel = self.controller.get_selection()
             sig = self._selection_signature(sel)
             if sig != self._last_sel_sig:
@@ -738,31 +730,6 @@ class SilkLabelFrame(wx.Frame):
             pass  # KiCad busy/closed: keep polling silently
         finally:
             self._poll_busy = False
-
-    def _check_owner_alive(self) -> None:
-        """Safety net: a broken owner window must never strand the dialog."""
-        try:
-            if not self._owner_hwnd:
-                return
-            u32 = _win32_api()
-            if u32.IsWindow(self._owner_hwnd) and u32.IsWindowVisible(self._owner_hwnd):
-                return
-            # Owner vanished: detach ownership and make sure the dialog is
-            # visible again, floating free.
-            hwnd = self.GetHandle()
-            if hwnd:
-                if hasattr(u32, "SetWindowLongPtrW"):
-                    u32.SetWindowLongPtrW(hwnd, GWL_HWNDPARENT, None)
-                else:
-                    u32.SetWindowLongW(hwnd, GWL_HWNDPARENT, 0)
-            self._owner_hwnd = 0
-            self._float_fallback = False
-            if not self.IsShown():
-                self.Show()
-            self.Iconize(False)
-            self.Raise()
-        except Exception:
-            pass
 
     def _on_settings(self, event):
         dlg = SettingsDialog(self, self.lang_pref, self.lang)
