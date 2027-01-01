@@ -16,12 +16,10 @@ from cap_geometry import (
     knockout_text_rect, outline_perimeter,
 )
 from silk_ipc import LabelController
+from version import APP_VERSION, VERSION
 
 PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
-# Bump this whenever plugin logic changes.  It is shown in the log so you can
-# confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2027-01-01-v1.0.1"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -92,12 +90,12 @@ class PreviewCanvas(wx.Panel):
     ZOOM_MAX = 10.0
     ZOOM_STEP = 1.15
 
-    def __init__(self, parent):
+    def __init__(self, parent, lang: str | None = None):
         super().__init__(parent, size=(-1, 180))
         self.style = LabelStyle()
         self.texts: list[str] = []
-        self.source = i18n.tr("sample_source")
-        self.lang = i18n.LANG_ZH
+        self.lang = lang or i18n.LANG_ZH
+        self.source = i18n.tr("sample_source", self.lang)
         self.zoom = 1.0
         # Pan offset in pixels, applied on top of the auto-centred layout.
         self.pan_x = 0.0
@@ -342,7 +340,8 @@ class SilkLabelFrame(wx.Frame):
         # Stay on top of the PCB editor so the user can keep clicking pads or
         # footprints behind the dialog to change the selection, then press
         # refresh/generate without hunting for the dialog again.
-        super().__init__(None, title=i18n.tr("app_title", self.lang), size=(760, 860),
+        super().__init__(None, title=f"{i18n.tr('app_title', self.lang)} v{APP_VERSION}",
+                         size=(760, 860),
                          style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP)
         self.controller = controller
         self.style = LabelStyle()
@@ -393,7 +392,7 @@ class SilkLabelFrame(wx.Frame):
         root.Add(status_sizer, 0, wx.EXPAND | wx.ALL, 6)
 
         # --- Live preview ---
-        self.preview = PreviewCanvas(page)
+        self.preview = PreviewCanvas(page, self.lang)
         self.preview_item = root.Add(
             self.preview, 0, wx.EXPAND | wx.LEFT | wx.RIGHT, 6)
         self.preview.on_toggle_expand = self._toggle_preview_expand
@@ -589,7 +588,7 @@ class SilkLabelFrame(wx.Frame):
 
     def _apply_language(self):
         """Refresh every visible label, choice and preview text in place."""
-        self.SetTitle(self.t("app_title"))
+        self.SetTitle(f"{self.t('app_title')} v{APP_VERSION}")
         for widget, key in self._i18n_widgets:
             widget.SetLabel(self.t(key))
         for widget, key in self._i18n_tooltips:

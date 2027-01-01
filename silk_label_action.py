@@ -13,8 +13,15 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import i18n
+import version
 
-TITLE = i18n.tr("app_title", i18n.resolve_language(i18n.LANG_AUTO))
+
+def _title() -> str:
+    return (f"{i18n.tr('app_title', i18n.resolve_language(i18n.LANG_AUTO))} "
+            f"v{version.APP_VERSION}")
+
+
+TITLE = _title()
 
 
 def _ensure_kipy_path() -> None:
@@ -68,7 +75,7 @@ def _kipy_available() -> bool:
 # Dependency order matters: cap_geometry has no deps, silk_ipc imports from it,
 # silk_gui imports from both.  Reloading in this order rebinds each module's
 # imported symbols to the freshly loaded definitions.
-PLUGIN_MODULES = ("i18n", "cap_geometry", "silk_ipc", "kipy_bootstrap", "silk_gui")
+PLUGIN_MODULES = ("version", "i18n", "cap_geometry", "silk_ipc", "kipy_bootstrap", "silk_gui")
 
 
 def _reload_plugin_modules() -> None:
@@ -125,7 +132,7 @@ def _show_error(message: str) -> None:
         import wx
         if not wx.GetApp():
             wx.App(False)
-        wx.MessageBox(message, TITLE, wx.OK | wx.ICON_ERROR)
+        wx.MessageBox(message, _title(), wx.OK | wx.ICON_ERROR)
     except Exception:
         pass
 
@@ -156,7 +163,7 @@ def main() -> int:
         from kipy_bootstrap import ensure as ensure_kipy11
         msg = ensure_kipy11()
         if msg:
-            wx.MessageBox(msg, TITLE, wx.OK | wx.ICON_WARNING)
+            wx.MessageBox(msg, _title(), wx.OK | wx.ICON_WARNING)
             return 1
         app = None
         if not wx.GetApp():
@@ -175,7 +182,7 @@ def main() -> int:
             return 1
         if not session.is_pcb_open:
             wx.MessageBox("当前没有打开的 PCB 编辑器。\n请打开 .kicad_pcb 后再使用本插件。",
-                          TITLE, wx.OK | wx.ICON_INFORMATION)
+                          _title(), wx.OK | wx.ICON_INFORMATION)
             return 1
         settings = {}
         try:
