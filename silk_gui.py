@@ -21,7 +21,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-21e-ontop"
+VERSION = "v2027-01-01-v1.0.1"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
