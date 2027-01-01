@@ -336,17 +336,50 @@ class SettingsDialog(wx.Dialog):
         return i18n.LANG_CHOICES[self.cb_lang.GetSelection()][0]
 
 
+def _same_process_hwnd(hwnd: int) -> bool:
+    """True when ``hwnd`` belongs to the process running this plugin."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u32 = ctypes.windll.user32
+        pid = wintypes.DWORD(0)
+        u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return bool(hwnd) and pid.value == ctypes.windll.kernel32.GetCurrentProcessId()
+    except Exception:
+        return False
+
+
+def _capture_owner_hwnd() -> int:
+    """HWND of the KiCad window that launched the plugin (foreground at start).
+
+    The plugin is started from the PCB editor, so the editor frame is the
+    foreground window when this runs.  Making that window the dialog's *owner*
+    (Win32 GWL_HWNDPARENT) keeps the dialog floating above the editor — so the
+    user can still click pads/footprints behind it — while normal applications
+    are free to cover it, unlike a global wx.STAY_ON_TOP.
+    """
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.GetForegroundWindow()
+        return hwnd if _same_process_hwnd(hwnd) else 0
+    except Exception:
+        return 0
+
+
 class SilkLabelFrame(wx.Frame):
     def __init__(self, controller: LabelController, settings: dict | None = None):
         self.settings = dict(settings or {})
         self.lang_pref = self.settings.get("language", i18n.LANG_AUTO)
         self.lang = i18n.resolve_language(self.lang_pref)
-        # Stay on top of the PCB editor so the user can keep clicking pads or
-        # footprints behind the dialog to change the selection, then press
-        # refresh/generate without hunting for the dialog again.
+        # Capture the owner before anything of ours can take focus.
+        self._owner_hwnd = _capture_owner_hwnd()
+        # Not globally topmost: the dialog is owned by the KiCad PCB editor
+        # window (see _attach_owner), so it floats above the editor — where the
+        # user keeps clicking pads/footprints — but normal applications can
+        # still cover it.
         super().__init__(None, title=f"{i18n.tr('app_title', self.lang)} v{APP_VERSION}",
                          size=(760, 860),
-                         style=wx.DEFAULT_FRAME_STYLE | wx.STAY_ON_TOP)
+                         style=wx.DEFAULT_FRAME_STYLE)
         self.controller = controller
         self.style = LabelStyle()
         self._load_style_from_settings()
@@ -583,6 +616,22 @@ class SilkLabelFrame(wx.Frame):
         self._poll_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_poll)
         self._poll_timer.Start(POLL_INTERVAL_MS)
+        self._attach_owner()
+
+    def _attach_owner(self) -> None:
+        """Win32-own the dialog by the KiCad editor: floats above it only."""
+        try:
+            if not self._owner_hwnd or not _same_process_hwnd(self._owner_hwnd):
+                return  # standalone run / smoke test: plain floating window
+            import ctypes
+            u32 = ctypes.windll.user32
+            hwnd = self.GetHandle()
+            if not hwnd or hwnd == self._owner_hwnd:
+                return
+            set_owner = getattr(u32, "SetWindowLongPtrW", u32.SetWindowLongW)
+            set_owner(hwnd, -8, self._owner_hwnd)  # GWL_HWNDPARENT
+        except Exception:
+            pass
 
     @staticmethod
     def _selection_signature(sel) -> tuple:
