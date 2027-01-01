@@ -35,7 +35,7 @@ The dialog logs a version marker on its first line so you can confirm the loaded
 
 ### Language / Settings
 
-Click **Settings** next to **Refresh** in the status bar to choose the interface language:
+Click the **Settings** icon next to the **Refresh** icon in the status bar (hover for a tooltip) to choose the interface language:
 **Follow system** (default), **简体中文**, or **English**. The choice is saved in
 `settings.json` and applies immediately without restarting KiCad.
 

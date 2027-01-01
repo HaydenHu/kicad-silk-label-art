@@ -21,7 +21,7 @@ PLUGIN_ID = "com.workbuddy.silk-label-art"
 TITLE = "丝印标签美化助手 · Silk Label Art"
 # Bump this whenever plugin logic changes.  It is shown in the log so you can
 # confirm the dialog is running the on-disk version (not a stale cached one).
-VERSION = "v2026-12-21b-i18n"
+VERSION = "v2026-12-21c-iconbuttons"
 
 # Keep dropdown labels short: a Choice's minimum width follows its longest
 # option, so verbose labels would force the narrow columns wider again.
@@ -337,6 +337,7 @@ class SilkLabelFrame(wx.Frame):
 
         self._i18n_widgets = []   # (widget, translation key)
         self._i18n_choices = []   # (choice, [(value, key), ...])
+        self._i18n_tooltips = []  # (icon button, translation key)
         self.SetSize((470, 820))
         self.SetMinSize((430, 640))
         panel = self
@@ -365,12 +366,12 @@ class SilkLabelFrame(wx.Frame):
         # off-screen.  A 1px min width lets it ellipsize inside the free space.
         self.status_text.SetMinSize((1, -1))
         row.Add(self.status_text, 1, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
-        self.btn_refresh = self._btn(self.status_box, "btn_refresh")
+        self.btn_refresh = self._icon_btn(self.status_box, "refresh", "btn_refresh")
         self.btn_refresh.Bind(wx.EVT_BUTTON, self._on_refresh)
-        row.Add(self.btn_refresh, 0)
-        self.btn_settings = self._btn(self.status_box, "btn_settings")
+        row.Add(self.btn_refresh, 0, wx.ALIGN_CENTER_VERTICAL)
+        self.btn_settings = self._icon_btn(self.status_box, "settings", "btn_settings")
         self.btn_settings.Bind(wx.EVT_BUTTON, self._on_settings)
-        row.Add(self.btn_settings, 0, wx.LEFT, 4)
+        row.Add(self.btn_settings, 0, wx.ALIGN_CENTER_VERTICAL | wx.LEFT, 4)
         status_sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
         root.Add(status_sizer, 0, wx.EXPAND | wx.ALL, 6)
 
@@ -570,6 +571,8 @@ class SilkLabelFrame(wx.Frame):
         self.SetTitle(self.t("app_title"))
         for widget, key in self._i18n_widgets:
             widget.SetLabel(self.t(key))
+        for widget, key in self._i18n_tooltips:
+            widget.SetToolTip(self.t(key))
         for choice, choices in self._i18n_choices:
             sel = choice.GetSelection()
             choice.Set(_choice_labels(choices, self.lang))
@@ -621,6 +624,27 @@ class SilkLabelFrame(wx.Frame):
         w = wx.Choice(parent, choices=_choice_labels(choices, self.lang), *args, **kwargs)
         self._i18n_choices.append((w, choices))
         return w
+
+    def _icon_btn(self, parent, stem: str, key: str):
+        """Create a compact icon-only button with a localized tooltip.
+
+        Picks the light or dark icon variant according to the current system
+        button text colour so the glyph stays visible under both light and dark
+        KiCad themes.
+        """
+        txt = wx.SystemSettings.GetColour(wx.SYS_COLOUR_BTNTEXT)
+        bright = (txt.Red() * 0.299 + txt.Green() * 0.587 + txt.Blue() * 0.114) > 128
+        variant = "light" if bright else "dark"
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "icons", f"{stem}_{variant}.png")
+        btn = wx.Button(parent, size=(30, 30), style=wx.BU_EXACTFIT)
+        if os.path.isfile(path):
+            btn.SetBitmap(wx.Bitmap(path, wx.BITMAP_TYPE_PNG))
+        else:
+            btn.SetLabel(self.t(key))
+        btn.SetToolTip(self.t(key))
+        self._i18n_tooltips.append((btn, key))
+        return btn
 
     @staticmethod
     def _find_icon() -> str:
